@@ -32,7 +32,7 @@
   a { color:var(--dim); font-size:13px; }
 
   /* Raster */
-  #grid { flex:1; display:grid; grid-template-columns:42px repeat(16, minmax(0, 1fr)); grid-template-rows:repeat(6, minmax(0, 1fr));
+  #grid { flex:1; display:grid; grid-template-columns:42px repeat(16, minmax(0, 1fr)) 46px; grid-template-rows:repeat(6, minmax(0, 1fr));
     gap:4px; touch-action:none; }
   /* Spurfarbe kommt pro Zeile als --c */
   .name { display:flex; align-items:center; justify-content:center; font-weight:800; color:var(--c);
@@ -44,7 +44,14 @@
   .cell.gap { margin-left:4px; }                      /* Abstand vor jeder Vierergruppe */
   /* Velocity als Füllhöhe: --v = 0..100 % */
   .cell.on { background:linear-gradient(to top, var(--c) var(--v, 79%), color-mix(in srgb, var(--c) 30%, #1a1a1a) var(--v, 79%)); }
-  .cell.mute { opacity:.3; }                         /* gemutete Spur: blass, bleibt aber bearbeitbar */
+  .cell.mute { opacity:.3; }
+  /* Master-Velocity-Fader: rechts über alle 6 Spuren. 0–200 %, Mitte = 100 % = Original */
+  #fader { grid-column:18; grid-row:1 / span 6; margin-left:4px; position:relative; background:var(--panel);
+    border-radius:8px; overflow:hidden; touch-action:none; }
+  #fader .fill { position:absolute; left:0; right:0; bottom:0; background:linear-gradient(#ffffffcc, #ffffff55); }
+  #fader .mid { position:absolute; left:0; right:0; top:50%; border-top:2px dashed #ffffff66; }
+  #fader .val { position:absolute; left:0; right:0; top:4px; text-align:center; font-size:12px; font-weight:800;
+    color:var(--text); text-shadow:0 0 4px #000, 0 0 2px #000; }                         /* gemutete Spur: blass, bleibt aber bearbeitbar */
   .cell.edit { outline:2px solid #fff; outline-offset:1px; }
   #velPop { position:fixed; z-index:4; pointer-events:none; display:none; transform:translate(-50%, -100%);
     background:#fff; color:#111; font-size:28px; font-weight:800; padding:6px 14px; border-radius:10px;
@@ -108,7 +115,8 @@ const COLORS = ['#F26B3A', '#E3B23C', '#4FB99F', '#4C8BF5', '#A88BEB', '#E86A92'
 // pattern[track][step] = Velocity (0 = aus). Als Liste pro Spur, damit Länge später wachsen kann (V1.1).
 let state = load() || { bpm: 120, pattern: Array.from({ length: TRACKS }, () => Array(STEPS).fill(0)), port: '' };
 if (state.swing == null) state.swing = 50;
-if (!state.mute) state.mute = Array(TRACKS).fill(false);   // 50 % = gerade, 75 % = stark geshuffelt
+if (!state.mute) state.mute = Array(TRACKS).fill(false);
+if (state.master == null) state.master = 100;   // Master-Velocity in %, gespeicherte Velocities bleiben unverändert   // 50 % = gerade, 75 % = stark geshuffelt
 function load() { try { return JSON.parse(localStorage.getItem(STORE)); } catch (e) { return null; } }
 function save() { try { localStorage.setItem(STORE, JSON.stringify(state)); } catch (e) {} }
 
@@ -128,10 +136,20 @@ for (let t = 0; t < TRACKS; t++) {
     grid.appendChild(c); cells[t][s] = c;
   }
 }
+// Master-Fader
+const fader = document.createElement('div');
+fader.id = 'fader';
+fader.innerHTML = '<div class="fill"></div><div class="mid"></div><div class="val"></div>';
+grid.appendChild(fader);
+function drawFader() {
+  fader.querySelector('.fill').style.height = (state.master / 2) + '%';
+  fader.querySelector('.val').textContent = state.master + '%';
+}
 function paint() {
   for (let t = 0; t < TRACKS; t++)
     for (let s = 0; s < STEPS; s++) drawCell(t, s);
   for (let t = 0; t < TRACKS; t++) drawMute(t);
+  drawFader();
   $('bpm').textContent = state.bpm;
   $('sw').textContent = state.swing + '%';
 }
@@ -216,6 +234,25 @@ function endGesture() {
 addEventListener('pointerup', endGesture);
 addEventListener('pointercancel', endGesture);
 
+// Fader: hoch/runter ziehen, Position = Wert. Doppeltippen = zurück auf 100 %. Rastet bei 100 % leicht ein.
+let fDrag = false, lastTap = 0;
+function faderAt(y) {
+  const r = fader.getBoundingClientRect();
+  let v = Math.round((1 - (y - r.top) / r.height) * 200);
+  if (Math.abs(v - 100) <= 5) v = 100;
+  state.master = Math.max(0, Math.min(200, v)); drawFader();
+}
+fader.addEventListener('pointerdown', e => {
+  e.stopPropagation();
+  const now = Date.now();
+  if (now - lastTap < 300) { state.master = 100; drawFader(); save(); lastTap = 0; return; }
+  lastTap = now; fDrag = true; faderAt(e.clientY);
+});
+addEventListener('pointermove', e => { if (fDrag) faderAt(e.clientY); });
+addEventListener('pointerup', () => { if (fDrag) { fDrag = false; save(); } });
+// Velocity, die wirklich gesendet wird: Original × Master, mindestens 1, höchstens 127
+const outVel = v => Math.max(1, Math.min(127, Math.round(v * state.master / 100)));
+
 function setStep(t, s, v) { state.pattern[t][s] = v; drawCell(t, s); }
 function drawMute(t) {
   names[t].classList.toggle('muted', state.mute[t]);
@@ -294,7 +331,7 @@ function scheduler() {
     const at = nextTime + (s % 2 ? (state.swing / 50 - 1) * stepMs() : 0);
     for (let t = 0; t < TRACKS; t++) {
       const v = state.pattern[t][s];
-      if (v && !state.mute[t]) { noteAt(NOTES[t], v, at); setTimeout(() => flashName(t), Math.max(0, at - now)); }
+      if (v && !state.mute[t]) { noteAt(NOTES[t], outVel(v), at); setTimeout(() => flashName(t), Math.max(0, at - now)); }
     }
     setTimeout(() => showStep(s), Math.max(0, at - now));
     nextTime += stepMs();
