@@ -7,7 +7,7 @@ Step-Sequencer als Web-App für das Pixel 5, steuert die Nord Drum 3P per MIDI.
 - **Projektplan, Entscheidungen, Ideen:** Notion-Projektseite „3P Sequencer“
 
 ## Stand
-- `index.html`: der Sequencer (Phase 2: Raster 6 × 16, Tippen/Wischen, Play/Stop, BPM, Pattern wird im Browser gemerkt)
+- `index.html`: der Sequencer (Raster 6 × 16, Tippen/Wischen, Halten + hoch/runter ziehen = Velocity, Swing 50–75 %, Play/Stop, BPM, Pattern wird im Browser gemerkt)
 - `test.html`: Debug-Seite aus Phase 1 (MIDI verbinden, 6 Pads mit einstellbaren Noten, Timing-Test)
 
 MIDI: Kanal 10, Noten 60, 62, 64, 65, 67, 69 = Drum 1–6 (an der 3P bestätigt).
