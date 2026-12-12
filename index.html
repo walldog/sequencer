@@ -203,14 +203,29 @@ addEventListener('pointermove', e => {
     const c = el && el.closest && el.closest('.cell');
     if (c) setStep(+c.dataset.t, +c.dataset.s, g.val);
   } else if (g.mode === 'vel') {
-    const v = Math.round(Math.max(1, Math.min(127, g.base - (e.clientY - g.vy) / PX_PER_VEL)));
-    setStep(g.t, g.s, v); showPop(e.clientX, e.clientY, v);
+    // Hoch/runter = Wert. Nach oben/unten wird die Skala so gestaucht, dass 127 bzw. 1 vor dem Bildschirmrand erreichbar sind
+    const dy = e.clientY - g.vy;
+    const v = Math.round(Math.max(1, Math.min(127, dy < 0 ? g.base - dy / g.pxUp : g.base - dy / g.pxDown)));
+    // Links/rechts = Nachbar-Steps derselben Spur mitbearbeiten (nur aktive Steps), z. B. Hi-Hat-Verläufe
+    const col = colAt(e.clientX);
+    if (col !== g.col) { g.col = col; }
+    if (col === g.s || state.pattern[g.t][col] > 0) { setStep(g.t, col, v); g.touched.add(col); cells[g.t][col].classList.add('edit'); }
+    showPop(e.clientX, e.clientY, v);
   }
 });
 
+function colAt(x) {   // Step-Spalte unter dem Finger (in der Spur der Geste)
+  const row = cells[g.t];
+  for (let s = 0; s < STEPS; s++) { const r = row[s].getBoundingClientRect(); if (x < r.right + 2) return s; }
+  return STEPS - 1;
+}
 function startVel(x, y) {
-  g.mode = 'vel'; g.vy = y;
+  g.mode = 'vel'; g.vy = y; g.col = g.s; g.touched = new Set([g.s]);
   g.base = state.pattern[g.t][g.s] || DEFAULT_VEL;
+  // Platz bis zum Rand (minus Rand) auf den restlichen Wertebereich verteilen, aber nie gröber als nötig
+  const room = 12;
+  g.pxUp = Math.min(PX_PER_VEL, Math.max(0.15, (y - room) / Math.max(1, 127 - g.base)));
+  g.pxDown = Math.min(PX_PER_VEL, Math.max(0.15, (innerHeight - room - y) / Math.max(1, g.base - 1)));
   setStep(g.t, g.s, g.base);
   cells[g.t][g.s].classList.add('edit');
   showPop(x, y, g.base);
@@ -226,7 +241,7 @@ function endGesture() {
   clearTimeout(g.timer);
   if (g.mode === 'tap') setStep(g.t, g.s, state.pattern[g.t][g.s] ? 0 : DEFAULT_VEL);
   if (g.mode === 'vel') {
-    cells[g.t][g.s].classList.remove('edit'); pop.style.display = 'none';
+    g.touched.forEach(s => cells[g.t][s].classList.remove('edit')); pop.style.display = 'none';
     if (!playing) noteAt(NOTES[g.t], state.pattern[g.t][g.s], performance.now());   // neue Lautstärke vorhören
   }
   g = null; save();
