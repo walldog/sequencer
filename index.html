@@ -19,11 +19,14 @@
   label { color:var(--dim); font-size:13px; display:flex; gap:6px; align-items:center; }
   #status { font-weight:600; }
   #status.ok { color:var(--ok); } #status.err { color:var(--accent); }
-  .pads { display:grid; grid-template-columns:repeat(6, 1fr); gap:8px; flex:1; min-height:120px; }
-  .pad { background:var(--panel); border:1px solid var(--line); border-radius:12px; display:flex; flex-direction:column;
-    align-items:center; justify-content:center; gap:6px; touch-action:none; }
+  .pads { display:grid; grid-template-columns:repeat(6, minmax(0, 1fr)); gap:8px; flex:1; min-height:120px; }
+  /* Hochformat: 3 × 2 statt 6 nebeneinander, damit nichts rausragt */
+  @media (orientation: portrait) { .pads { grid-template-columns:repeat(3, minmax(0, 1fr)); } }
+  .pad { min-width:0; background:var(--panel); border:1px solid var(--line); border-radius:12px; display:flex; flex-direction:column;
+    align-items:center; justify-content:center; gap:6px; padding:6px; touch-action:none; }
   .pad.hit { background:var(--accent); border-color:var(--accent); }
-  .pad b { font-size:20px; } .pad input { width:64px; text-align:center; }
+  .pad b { font-size:20px; } .pad input { width:100%; max-width:72px; text-align:center; padding:8px 4px; }
+  body { overflow-x:hidden; }
   #log { background:#000; color:#9c9; font:12px/1.4 ui-monospace, monospace; padding:8px; border-radius:8px; height:90px; overflow:auto; white-space:pre-wrap; }
   .steps { display:flex; gap:3px; } .steps span { flex:1; height:6px; background:var(--line); border-radius:2px; } .steps span.on { background:var(--accent); }
 </style>
