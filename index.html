@@ -4,195 +4,241 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="theme-color" content="#111111">
-<title>3P Sequencer · Phase 1 Test</title>
+<title>3P Sequencer</title>
 <style>
-  :root { --bg:#111; --panel:#1c1c1c; --line:#2c2c2c; --text:#eee; --dim:#888; --accent:#e8432e; --ok:#3fbf6f; }
-  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  :root { --bg:#111; --panel:#1d1d1d; --cell:#262626; --cell2:#2f2f2f; --line:#333; --text:#eee; --dim:#8a8a8a;
+          --accent:#e8432e; --ok:#3fbf6f; --head:#ffffff22; }
+  * { box-sizing:border-box; min-width:0; -webkit-tap-highlight-color:transparent; }
   html, body { margin:0; height:100%; background:var(--bg); color:var(--text);
-    font: 15px/1.35 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; user-select:none; }
-  body { display:flex; flex-direction:column; gap:10px; padding:12px; padding-left:max(12px, env(safe-area-inset-left)); padding-right:max(12px, env(safe-area-inset-right)); }
-  .row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
-  button, select, input { font:inherit; color:var(--text); background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:10px 14px; }
-  button { cursor:pointer; min-height:44px; }
-  button.primary { background:var(--accent); border-color:var(--accent); color:#fff; font-weight:600; }
-  input[type=number] { width:70px; padding:8px; }
-  label { color:var(--dim); font-size:13px; display:flex; gap:6px; align-items:center; }
-  #status { font-weight:600; }
-  #status.ok { color:var(--ok); } #status.err { color:var(--accent); }
-  .pads { display:grid; grid-template-columns:repeat(6, minmax(0, 1fr)); gap:8px; flex:1; min-height:120px; }
-  /* Hochformat: 3 × 2 statt 6 nebeneinander, damit nichts rausragt */
-  @media (orientation: portrait) { .pads { grid-template-columns:repeat(3, minmax(0, 1fr)); } }
-  .pad { min-width:0; background:var(--panel); border:1px solid var(--line); border-radius:12px; display:flex; flex-direction:column;
-    align-items:center; justify-content:center; gap:6px; padding:6px; touch-action:none; }
-  .pad.hit { background:var(--accent); border-color:var(--accent); }
-  .pad b { font-size:20px; } .pad input { width:100%; max-width:72px; text-align:center; padding:8px 4px; }
-  body { overflow-x:hidden; }
-  #log { background:#000; color:#9c9; font:12px/1.4 ui-monospace, monospace; padding:8px; border-radius:8px; height:90px; overflow:auto; white-space:pre-wrap; }
-  .steps { display:flex; gap:3px; } .steps span { flex:1; height:6px; background:var(--line); border-radius:2px; } .steps span.on { background:var(--accent); }
+    font:15px/1.3 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; user-select:none; overflow:hidden; }
+  body { display:flex; flex-direction:column; height:100dvh; gap:8px;
+    padding:8px max(8px, env(safe-area-inset-right)) 8px max(8px, env(safe-area-inset-left)); }
+
+  /* Kopfleiste */
+  header { display:flex; gap:6px; align-items:center; flex-wrap:wrap; flex:none; }
+  button { font:inherit; color:var(--text); background:var(--panel); border:1px solid var(--line); border-radius:8px;
+    min-height:40px; min-width:40px; padding:0 12px; cursor:pointer; touch-action:manipulation; }
+  button:active { filter:brightness(1.3); }
+  #play { min-width:64px; font-size:18px; }
+  #play.on { background:var(--accent); border-color:var(--accent); color:#fff; }
+  .bpm { display:flex; align-items:center; gap:4px; }
+  .bpm output { min-width:44px; text-align:center; font-size:18px; font-variant-numeric:tabular-nums; }
+  .bpm small { color:var(--dim); }
+  #midi { display:flex; align-items:center; gap:6px; max-width:240px; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+  #midi i { width:10px; height:10px; border-radius:50%; background:var(--accent); flex:none; }
+  #midi.ok i { background:var(--ok); }
+  .spacer { flex:1; }
+  a { color:var(--dim); font-size:13px; }
+
+  /* Raster */
+  #grid { flex:1; display:grid; grid-template-columns:42px repeat(16, minmax(0, 1fr)); grid-template-rows:repeat(6, minmax(0, 1fr));
+    gap:4px; touch-action:none; }
+  .name { display:flex; align-items:center; justify-content:center; font-weight:700; color:var(--dim);
+    background:var(--panel); border-radius:6px; }
+  .name.hit { color:#fff; background:var(--accent); }
+  .cell { background:var(--cell); border-radius:6px; }
+  .cell.alt { background:var(--cell2); }            /* jede zweite Vierergruppe etwas heller */
+  .cell.gap { margin-left:4px; }                      /* Abstand vor jeder Vierergruppe */
+  .cell.on { background:var(--accent); }
+  .cell.now { box-shadow:inset 0 0 0 2px #fff; }      /* aktueller Step */
+  .cell.on.now { filter:brightness(1.25); }
+
+  /* Hochformat-Hinweis */
+  #rotate { display:none; }
+  @media (orientation: portrait) {
+    #rotate { display:flex; position:fixed; inset:0; background:var(--bg); z-index:5; flex-direction:column;
+      align-items:center; justify-content:center; gap:16px; text-align:center; padding:24px; }
+    #rotate b { font-size:20px; }
+  }
 </style>
 </head>
 <body>
 
-<div class="row">
-  <button class="primary" id="connect">MIDI verbinden</button>
-  <select id="outputs"><option>– kein Ausgang –</option></select>
-  <span id="status">Nicht verbunden</span>
+<header>
+  <button id="play" aria-label="Play/Stop">▶</button>
+  <div class="bpm">
+    <button id="bpmDown" aria-label="langsamer">−</button>
+    <output id="bpm">120</output><small>BPM</small>
+    <button id="bpmUp" aria-label="schneller">+</button>
+  </div>
+  <button id="clear">Leeren</button>
+  <div class="spacer"></div>
+  <button id="midi"><i></i><span>MIDI verbinden</span></button>
+  <button id="fs" aria-label="Vollbild">⛶</button>
+  <a href="test.html">Test</a>
+</header>
+
+<div id="grid"></div>
+
+<div id="rotate">
+  <b>Bitte quer halten</b>
+  <span>Der Sequencer ist fürs Querformat gebaut.</span>
+  <button id="fs2">Vollbild + quer</button>
 </div>
-
-<div class="row">
-  <label>Kanal <input type="number" id="channel" min="1" max="16" value="10"></label>
-  <label>Velocity <input type="number" id="vel" min="1" max="127" value="100"></label>
-  <label>BPM <input type="number" id="bpm" min="40" max="240" value="120"></label>
-  <button id="play">▶ Timing-Test</button>
-  <button id="fs">Vollbild</button>
-</div>
-
-<div class="steps" id="steps"></div>
-
-<div class="pads" id="pads"></div>
-
-<div id="log"></div>
 
 <script>
-// ---------- Grundeinstellungen ----------
-// Noten-Mapping laut ChatGPT (ungeprüft): Nord-Kanal 1–6 = Noten 60, 62, 64, 65, 67, 69.
-const DEFAULT_NOTES = [60, 62, 64, 65, 67, 69];
-const LOOKAHEAD_MS = 100;   // so weit schauen wir in die Zukunft
-const TICK_MS = 25;         // so oft schaut der Scheduler nach
-const GATE_MS = 40;         // Länge der Note (Note Off danach)
+{
+// ---------- Einstellungen ----------
+const TRACKS = 6, STEPS = 16;
+const NOTES = [60, 62, 64, 65, 67, 69];   // am 12.12.26 an der 3P bestätigt
+const CHANNEL = 10;                         // globaler MIDI-Kanal der 3P
+const DEFAULT_VEL = 100;
+const LOOKAHEAD_MS = 100, TICK_MS = 25, GATE_MS = 40;
+const STORE = 'seq3p-v1';
+
+// ---------- Zustand (wird im Browser gemerkt) ----------
+// pattern[track][step] = Velocity (0 = aus). Als Liste pro Spur, damit Länge später wachsen kann (V1.1).
+let state = load() || { bpm: 120, pattern: Array.from({ length: TRACKS }, () => Array(STEPS).fill(0)), port: '' };
+function load() { try { return JSON.parse(localStorage.getItem(STORE)); } catch (e) { return null; } }
+function save() { try { localStorage.setItem(STORE, JSON.stringify(state)); } catch (e) {} }
 
 const $ = id => document.getElementById(id);
-const logEl = $('log');
-function log(msg) {
-  const t = new Date().toLocaleTimeString();
-  logEl.textContent = `${t}  ${msg}\n` + logEl.textContent;
-}
 
-let midi = null, out = null;
-
-// ---------- MIDI verbinden ----------
-$('connect').onclick = async () => {
-  if (!navigator.requestMIDIAccess) {
-    setStatus('Dieser Browser kann kein Web MIDI (Chrome nehmen)', 'err'); return;
+// ---------- Raster aufbauen ----------
+const grid = $('grid'), cells = [], names = [];
+for (let t = 0; t < TRACKS; t++) {
+  const n = document.createElement('div');
+  n.className = 'name'; n.textContent = t + 1;
+  grid.appendChild(n); names.push(n);
+  cells[t] = [];
+  for (let s = 0; s < STEPS; s++) {
+    const c = document.createElement('div');
+    c.className = 'cell' + (Math.floor(s / 4) % 2 ? ' alt' : '') + (s && s % 4 === 0 ? ' gap' : '');
+    c.dataset.t = t; c.dataset.s = s;
+    grid.appendChild(c); cells[t][s] = c;
   }
-  try {
-    midi = await navigator.requestMIDIAccess({ sysex: false });
-    midi.onstatechange = e => { log(`Gerät: ${e.port.name} → ${e.port.state}`); fillOutputs(); };
-    fillOutputs();
-  } catch (e) {
-    setStatus('Zugriff verweigert: ' + e.message, 'err');
+}
+function paint() {
+  for (let t = 0; t < TRACKS; t++)
+    for (let s = 0; s < STEPS; s++) cells[t][s].classList.toggle('on', state.pattern[t][s] > 0);
+  $('bpm').textContent = state.bpm;
+}
+paint();
+
+// Tippen = Step an/aus. Wischen über mehrere Steps setzt sie alle gleich (wie der erste).
+let paintVal = null;
+grid.addEventListener('pointerdown', e => {
+  const c = e.target.closest('.cell');
+  if (c) {
+    const t = +c.dataset.t, s = +c.dataset.s;
+    paintVal = state.pattern[t][s] ? 0 : DEFAULT_VEL;
+    setStep(t, s, paintVal);
+  } else if (e.target.closest('.name')) {
+    const t = names.indexOf(e.target.closest('.name'));
+    noteAt(NOTES[t], DEFAULT_VEL, performance.now()); flashName(t);   // Spurname antippen = Vorhören
+  }
+});
+grid.addEventListener('pointermove', e => {
+  if (paintVal === null) return;
+  const el = document.elementFromPoint(e.clientX, e.clientY);
+  const c = el && el.closest && el.closest('.cell');
+  if (c) setStep(+c.dataset.t, +c.dataset.s, paintVal);
+});
+addEventListener('pointerup', () => { if (paintVal !== null) { paintVal = null; save(); } });
+addEventListener('pointercancel', () => { paintVal = null; });
+function setStep(t, s, v) { state.pattern[t][s] = v; cells[t][s].classList.toggle('on', v > 0); }
+
+$('clear').onclick = () => {
+  if ($('clear').dataset.sure) {
+    state.pattern.forEach(r => r.fill(0)); paint(); save();
+    delete $('clear').dataset.sure; $('clear').textContent = 'Leeren';
+  } else {   // zweimal tippen, damit nichts aus Versehen weg ist
+    $('clear').dataset.sure = 1; $('clear').textContent = 'Sicher?';
+    setTimeout(() => { delete $('clear').dataset.sure; $('clear').textContent = 'Leeren'; }, 2500);
   }
 };
 
-function fillOutputs() {
-  const sel = $('outputs');
-  const list = [...midi.outputs.values()];
-  sel.innerHTML = list.length ? '' : '<option>– kein Ausgang gefunden –</option>';
-  list.forEach(o => sel.add(new Option(o.name, o.id)));
-  log(`Gefundene Ausgänge: ${list.length ? list.map(o => o.name).join(', ') : 'keine'}`);
-  pickOutput();
+// ---------- BPM ----------
+function setBpm(v) { state.bpm = Math.max(40, Math.min(240, v)); $('bpm').textContent = state.bpm; save(); }
+// Gedrückt halten = schneller ändern
+function repeatBtn(btn, delta) {
+  let to, iv;
+  const stop = () => { clearTimeout(to); clearInterval(iv); };
+  btn.addEventListener('pointerdown', () => { setBpm(state.bpm + delta); to = setTimeout(() => iv = setInterval(() => setBpm(state.bpm + delta), 70), 400); });
+  ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => btn.addEventListener(ev, stop));
 }
-$('outputs').onchange = pickOutput;
-function pickOutput() {
-  out = midi && midi.outputs.get($('outputs').value) || null;
-  if (out) setStatus('Verbunden: ' + out.name, 'ok');
-  else setStatus('Kein MIDI-Ausgang. Interface eingesteckt?', 'err');
-}
-function setStatus(text, cls) { const s = $('status'); s.textContent = text; s.className = cls || ''; }
+repeatBtn($('bpmDown'), -1); repeatBtn($('bpmUp'), +1);
 
-// ---------- Noten senden ----------
-const chan = () => Math.min(16, Math.max(1, +$('channel').value || 10)) - 1;
+// ---------- MIDI ----------
+let midi = null, out = null;
+async function connect(silent) {
+  if (!navigator.requestMIDIAccess) { midiStatus(false, 'Kein Web MIDI (Chrome nehmen)'); return; }
+  try {
+    midi = midi || await navigator.requestMIDIAccess();
+    midi.onstatechange = pickOutput;
+    pickOutput();
+  } catch (e) { if (!silent) midiStatus(false, 'MIDI nicht erlaubt'); }
+}
+function pickOutput() {
+  const list = [...midi.outputs.values()];
+  out = list.find(o => o.name === state.port) || list[0] || null;
+  if (out) { state.port = out.name; save(); midiStatus(true, out.name); }
+  else midiStatus(false, 'Kein Interface');
+}
+function midiStatus(ok, text) { $('midi').classList.toggle('ok', ok); $('midi').querySelector('span').textContent = text; }
+$('midi').onclick = () => connect(false);
+// Wenn die Erlaubnis schon da ist, direkt verbinden
+if (navigator.permissions) navigator.permissions.query({ name: 'midi' }).then(p => { if (p.state === 'granted') connect(true); }).catch(() => {});
+
 function noteAt(note, vel, when) {
   if (!out) return;
-  out.send([0x90 | chan(), note, vel], when);
-  out.send([0x80 | chan(), note, 0], when + GATE_MS);
+  const ch = CHANNEL - 1;
+  out.send([0x90 | ch, note, vel], when);
+  out.send([0x80 | ch, note, 0], when + GATE_MS);
 }
 
-// ---------- Pads ----------
-const padsEl = $('pads');
-const noteInputs = [];
-DEFAULT_NOTES.forEach((n, i) => {
-  const pad = document.createElement('div');
-  pad.className = 'pad';
-  pad.innerHTML = `<b>${i + 1}</b><input type="number" min="0" max="127" value="${n}">`;
-  const inp = pad.querySelector('input');
-  noteInputs.push(inp);
-  inp.addEventListener('pointerdown', e => e.stopPropagation());
-  pad.addEventListener('pointerdown', () => {
-    noteAt(+inp.value, +$('vel').value, performance.now());
-    flash(i);
-    log(`Spur ${i + 1}: Note ${inp.value}, Velocity ${$('vel').value}, Kanal ${chan() + 1}`);
-  });
-  padsEl.appendChild(pad);
-});
-function flash(i) {
-  const p = padsEl.children[i]; p.classList.add('hit');
-  setTimeout(() => p.classList.remove('hit'), 90);
-}
-
-// ---------- Timing-Test: einfacher Beat mit Look-ahead-Scheduler ----------
-// Spur 1 = Viertel auf 1 und 3, Spur 2 = 2 und 4, Spur 3 = alle 16tel mit wechselnder Velocity.
-const PATTERN = [
-  { track: 0, steps: [0, 8],  vel: () => 110 },
-  { track: 1, steps: [4, 12], vel: () => 100 },
-  { track: 2, steps: [...Array(16).keys()], vel: s => (s % 4 === 0 ? 110 : s % 2 === 0 ? 80 : 45) },
-];
-const stepsEl = $('steps');
-for (let i = 0; i < 16; i++) stepsEl.appendChild(document.createElement('span'));
-
-let playing = false, timer = null, nextTime = 0, step = 0, lateMax = 0, lastTick = 0;
-const stepMs = () => 60000 / (+$('bpm').value || 120) / 4;
-
+// ---------- Abspielen (Look-ahead-Scheduler, in Phase 1 getestet) ----------
+let playing = false, timer = null, nextTime = 0, step = 0;
+const stepMs = () => 60000 / state.bpm / 4;   // 16tel
 function scheduler() {
   const now = performance.now();
-  if (lastTick) lateMax = Math.max(lateMax, now - lastTick - TICK_MS);
-  lastTick = now;
   while (nextTime < now + LOOKAHEAD_MS) {
     const s = step;
-    PATTERN.forEach(p => { if (p.steps.includes(s)) noteAt(+noteInputs[p.track].value, p.vel(s), nextTime); });
-    const delay = Math.max(0, nextTime - now);
-    setTimeout(() => showStep(s), delay);
+    for (let t = 0; t < TRACKS; t++) {
+      const v = state.pattern[t][s];
+      if (v) { noteAt(NOTES[t], v, nextTime); setTimeout(() => flashName(t), Math.max(0, nextTime - now)); }
+    }
+    setTimeout(() => showStep(s), Math.max(0, nextTime - now));
     nextTime += stepMs();
-    step = (step + 1) % 16;
+    step = (step + 1) % STEPS;
   }
 }
+let shown = -1;
 function showStep(s) {
-  [...stepsEl.children].forEach((el, i) => el.classList.toggle('on', i === s));
+  if (shown >= 0) for (let t = 0; t < TRACKS; t++) cells[t][shown].classList.remove('now');
+  shown = s;
+  if (s >= 0) for (let t = 0; t < TRACKS; t++) cells[t][s].classList.add('now');
 }
+function flashName(t) { names[t].classList.add('hit'); setTimeout(() => names[t].classList.remove('hit'), 80); }
 
 $('play').onclick = () => {
-  if (!out) { log('Erst MIDI verbinden.'); }
   playing = !playing;
+  $('play').classList.toggle('on', playing);
+  $('play').textContent = playing ? '■' : '▶';
   if (playing) {
-    step = 0; lateMax = 0; lastTick = 0;
-    nextTime = performance.now() + 50;
+    if (!out) connect(false);
+    step = 0; nextTime = performance.now() + 50;
     timer = setInterval(scheduler, TICK_MS);
-    $('play').textContent = '■ Stop';
     keepAwake();
-    log(`Timing-Test läuft mit ${$('bpm').value} BPM`);
   } else {
-    clearInterval(timer);
-    $('play').textContent = '▶ Timing-Test';
-    showStep(-1);
-    log(`Gestoppt. Größte Scheduler-Verspätung: ${lateMax.toFixed(1)} ms (unter ${LOOKAHEAD_MS} ms = kein Aussetzer)`);
+    clearInterval(timer); showStep(-1);
   }
 };
 
-// ---------- Bildschirm an lassen + Vollbild ----------
+// ---------- Bildschirm an + Vollbild quer ----------
 let wakeLock = null;
 async function keepAwake() {
-  try { if ('wakeLock' in navigator && !wakeLock) { wakeLock = await navigator.wakeLock.request('screen'); wakeLock.onrelease = () => wakeLock = null; } }
-  catch (e) { log('Wake Lock nicht möglich: ' + e.message); }
+  try { if ('wakeLock' in navigator && !wakeLock) { wakeLock = await navigator.wakeLock.request('screen'); wakeLock.onrelease = () => wakeLock = null; } } catch (e) {}
 }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && playing) keepAwake(); });
-$('fs').onclick = async () => {
+async function fullscreen() {
   try {
-    await document.documentElement.requestFullscreen();
+    if (!document.fullscreenElement) await document.documentElement.requestFullscreen();
     if (screen.orientation && screen.orientation.lock) await screen.orientation.lock('landscape');
-  } catch (e) { log('Vollbild/Querformat: ' + e.message); }
-};
-
-log('Bereit. 1) Interface einstecken  2) „MIDI verbinden“  3) Pads antippen  4) Timing-Test');
+  } catch (e) {}
+}
+$('fs').onclick = fullscreen; $('fs2').onclick = fullscreen;
+}
 </script>
 </body>
 </html>
