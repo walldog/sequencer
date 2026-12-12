@@ -27,6 +27,7 @@
   #midi { display:flex; align-items:center; gap:6px; max-width:170px; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
   #midi i { width:10px; height:10px; border-radius:50%; background:var(--accent); flex:none; }
   #midi.ok i { background:var(--ok); }
+  #midi:not(.ok) i { background:#E3B23C; }
   #midi span { overflow:hidden; text-overflow:ellipsis; }
   .spacer { flex:1; }
   a { color:var(--dim); font-size:13px; }
@@ -84,7 +85,7 @@
   </div>
   <button id="clear">Leeren</button>
   <div class="spacer"></div>
-  <button id="midi"><i></i><span>MIDI verbinden</span></button>
+  <button id="midi"><i></i><span>Handy-Sound (kein MIDI)</span></button>
   <button id="fs" aria-label="Vollbild">⛶</button>
   <a href="test.html">Test</a>
 </header>
@@ -136,6 +137,9 @@ for (let t = 0; t < TRACKS; t++) {
     grid.appendChild(c); cells[t][s] = c;
   }
 }
+// Audio beim ersten Antippen freischalten (sonst bleibt der Handy-Sound stumm)
+addEventListener('pointerdown', () => { if (!out) audio(); }, { once: true });
+
 // Master-Fader
 const fader = document.createElement('div');
 fader.id = 'fader';
@@ -321,15 +325,64 @@ function pickOutput() {
   const list = [...midi.outputs.values()];
   out = list.find(o => o.name === state.port) || list[0] || null;
   if (out) { state.port = out.name; save(); midiStatus(true, out.name); }
-  else midiStatus(false, 'Kein Interface');
+  else midiStatus(false, 'Handy-Sound (kein MIDI)');
 }
 function midiStatus(ok, text) { $('midi').classList.toggle('ok', ok); $('midi').querySelector('span').textContent = text; }
 $('midi').onclick = () => connect(false);
 // Wenn die Erlaubnis schon da ist, direkt verbinden
 if (navigator.permissions) navigator.permissions.query({ name: 'midi' }).then(p => { if (p.state === 'granted') connect(true); }).catch(() => {});
 
+// ---------- Eingebaute Drum-Sounds (wenn kein MIDI-Interface da ist) ----------
+// Alles mit Web Audio synthetisiert, keine Sample-Dateien: 1 Kick, 2 Snare, 3 Hi-Hat, 4 Tom, 5 Clap, 6 Ride.
+let ac = null, noiseBuf = null;
+function audio() {
+  if (!ac) {
+    ac = new (window.AudioContext || window.webkitAudioContext)();
+    noiseBuf = ac.createBuffer(1, ac.sampleRate, ac.sampleRate);
+    const d = noiseBuf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    ac.master = ac.createGain(); ac.master.gain.value = 0.8;
+    const comp = ac.createDynamicsCompressor(); ac.master.connect(comp); comp.connect(ac.destination);
+  }
+  if (ac.state === 'suspended') ac.resume();
+  return ac;
+}
+function env(g, t, peak, decay) {
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(peak, t + 0.002);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + decay);
+}
+function noise(t, dur, filterType, freq, q, peak, decay) {
+  const src = ac.createBufferSource(); src.buffer = noiseBuf;
+  const f = ac.createBiquadFilter(); f.type = filterType; f.frequency.value = freq; f.Q.value = q || 1;
+  const g = ac.createGain(); env(g, t, peak, decay);
+  src.connect(f); f.connect(g); g.connect(ac.master);
+  src.start(t); src.stop(t + dur);
+}
+function tone(t, type, f0, f1, sweep, peak, decay) {
+  const o = ac.createOscillator(); o.type = type;
+  o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + sweep);
+  const g = ac.createGain(); env(g, t, peak, decay);
+  o.connect(g); g.connect(ac.master); o.start(t); o.stop(t + decay + 0.05);
+}
+function synth(track, vel, when) {
+  if (track < 0) return;
+  const a = audio();
+  const t = Math.max(a.currentTime, a.currentTime + (when - performance.now()) / 1000);
+  const v = Math.pow(vel / 127, 1.3);   // Velocity → Lautstärke
+  switch (track) {
+    case 0: tone(t, 'sine', 150, 45, 0.12, 1.0 * v, 0.45); break;                                   // Kick
+    case 1: tone(t, 'triangle', 220, 160, 0.05, 0.5 * v, 0.12); noise(t, 0.25, 'highpass', 1500, 0.7, 0.6 * v, 0.18); break; // Snare
+    case 2: noise(t, 0.08, 'highpass', 8000, 0.7, 0.35 * v, 0.05); break;                         // Hi-Hat
+    case 3: tone(t, 'sine', 180, 110, 0.2, 0.8 * v, 0.35); break;                                  // Tom
+    case 4: for (const d of [0, 0.011, 0.022]) noise(t + d, 0.15, 'bandpass', 1200, 1.5, 0.55 * v, 0.1); break; // Clap
+    case 5: for (const f of [2093, 2637, 3322, 4186]) tone(t, 'square', f, f, 0.01, 0.04 * v, 0.9);
+            noise(t, 0.9, 'highpass', 6000, 0.5, 0.08 * v, 0.7); break;                            // Ride
+  }
+}
+
 function noteAt(note, vel, when) {
-  if (!out) return;
+  if (!out) { synth(NOTES.indexOf(note), vel, when); return; }   // kein Interface → eingebaute Sounds
   const ch = CHANNEL - 1;
   out.send([0x90 | ch, note, vel], when);
   out.send([0x80 | ch, note, 0], when + GATE_MS);
@@ -367,6 +420,7 @@ $('play').onclick = () => {
   $('play').textContent = playing ? '■' : '▶';
   if (playing) {
     if (!out) connect(false);
+    audio();   // Audio muss im Tipp freigeschaltet werden (Browser-Regel)
     step = 0; nextTime = performance.now() + 50;
     timer = setInterval(scheduler, TICK_MS);
     keepAwake();
