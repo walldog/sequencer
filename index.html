@@ -27,20 +27,24 @@
   #midi { display:flex; align-items:center; gap:6px; max-width:170px; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
   #midi i { width:10px; height:10px; border-radius:50%; background:var(--accent); flex:none; }
   #midi.ok i { background:var(--ok); }
+  #midi span { overflow:hidden; text-overflow:ellipsis; }
   .spacer { flex:1; }
   a { color:var(--dim); font-size:13px; }
 
   /* Raster */
   #grid { flex:1; display:grid; grid-template-columns:42px repeat(16, minmax(0, 1fr)); grid-template-rows:repeat(6, minmax(0, 1fr));
     gap:4px; touch-action:none; }
-  .name { display:flex; align-items:center; justify-content:center; font-weight:700; color:var(--dim);
-    background:var(--panel); border-radius:6px; }
-  .name.hit { color:#fff; background:var(--accent); }
+  /* Spurfarbe kommt pro Zeile als --c */
+  .name { display:flex; align-items:center; justify-content:center; font-weight:800; color:var(--c);
+    background:var(--panel); border-radius:6px; border-left:4px solid var(--c); touch-action:manipulation; }
+  .name.hit { color:#111; background:var(--c); }
+  .name.muted { color:var(--dim); border-left-color:#444; text-decoration:line-through; }
   .cell { background:var(--cell); border-radius:6px; }
   .cell.alt { background:var(--cell2); }            /* jede zweite Vierergruppe etwas heller */
   .cell.gap { margin-left:4px; }                      /* Abstand vor jeder Vierergruppe */
   /* Velocity als Füllhöhe: --v = 0..100 % */
-  .cell.on { background:linear-gradient(to top, var(--accent) var(--v, 79%), #e8432e55 var(--v, 79%)); }
+  .cell.on { background:linear-gradient(to top, var(--c) var(--v, 79%), color-mix(in srgb, var(--c) 30%, #1a1a1a) var(--v, 79%)); }
+  .cell.mute { opacity:.3; }                         /* gemutete Spur: blass, bleibt aber bearbeitbar */
   .cell.edit { outline:2px solid #fff; outline-offset:1px; }
   #velPop { position:fixed; z-index:4; pointer-events:none; display:none; transform:translate(-50%, -100%);
     background:#fff; color:#111; font-size:28px; font-weight:800; padding:6px 14px; border-radius:10px;
@@ -96,11 +100,15 @@ const CHANNEL = 10;                         // globaler MIDI-Kanal der 3P
 const DEFAULT_VEL = 100;
 const LOOKAHEAD_MS = 100, TICK_MS = 25, GATE_MS = 40;
 const STORE = 'seq3p-v1';
+// Spurfarben: angelehnt an die Encoder-Farben des OP-1 Field (Orange, Ocker, Blau), auf 6 erweitert,
+// alle ähnlich hell und satt, damit keine Spur heraussticht.
+const COLORS = ['#F26B3A', '#E3B23C', '#4FB99F', '#4C8BF5', '#A88BEB', '#E86A92'];
 
 // ---------- Zustand (wird im Browser gemerkt) ----------
 // pattern[track][step] = Velocity (0 = aus). Als Liste pro Spur, damit Länge später wachsen kann (V1.1).
 let state = load() || { bpm: 120, pattern: Array.from({ length: TRACKS }, () => Array(STEPS).fill(0)), port: '' };
-if (state.swing == null) state.swing = 50;   // 50 % = gerade, 75 % = stark geshuffelt
+if (state.swing == null) state.swing = 50;
+if (!state.mute) state.mute = Array(TRACKS).fill(false);   // 50 % = gerade, 75 % = stark geshuffelt
 function load() { try { return JSON.parse(localStorage.getItem(STORE)); } catch (e) { return null; } }
 function save() { try { localStorage.setItem(STORE, JSON.stringify(state)); } catch (e) {} }
 
@@ -110,19 +118,20 @@ const $ = id => document.getElementById(id);
 const grid = $('grid'), cells = [], names = [];
 for (let t = 0; t < TRACKS; t++) {
   const n = document.createElement('div');
-  n.className = 'name'; n.textContent = t + 1;
+  n.className = 'name'; n.textContent = t + 1; n.style.setProperty('--c', COLORS[t]);
   grid.appendChild(n); names.push(n);
   cells[t] = [];
   for (let s = 0; s < STEPS; s++) {
     const c = document.createElement('div');
     c.className = 'cell' + (Math.floor(s / 4) % 2 ? ' alt' : '') + (s && s % 4 === 0 ? ' gap' : '');
-    c.dataset.t = t; c.dataset.s = s;
+    c.dataset.t = t; c.dataset.s = s; c.style.setProperty('--c', COLORS[t]);
     grid.appendChild(c); cells[t][s] = c;
   }
 }
 function paint() {
   for (let t = 0; t < TRACKS; t++)
     for (let s = 0; s < STEPS; s++) drawCell(t, s);
+  for (let t = 0; t < TRACKS; t++) drawMute(t);
   $('bpm').textContent = state.bpm;
   $('sw').textContent = state.swing + '%';
 }
@@ -140,7 +149,15 @@ grid.addEventListener('pointerdown', e => {
   const c = e.target.closest('.cell');
   if (!c) {
     const nm = e.target.closest('.name');
-    if (nm) { const t = names.indexOf(nm); noteAt(NOTES[t], DEFAULT_VEL, performance.now()); flashName(t); }
+    if (nm) {   // Spurnummer: kurz tippen = Mute an/aus, halten = Drum vorhören
+      const t = names.indexOf(nm);
+      const hold = setTimeout(() => { noteAt(NOTES[t], DEFAULT_VEL, performance.now()); flashName(t); nm.dataset.held = 1; }, HOLD_MS);
+      nm.addEventListener('pointerup', () => {
+        clearTimeout(hold);
+        if (!nm.dataset.held) { state.mute[t] = !state.mute[t]; drawMute(t); save(); }
+        delete nm.dataset.held;
+      }, { once: true });
+    }
     return;
   }
   const t = +c.dataset.t, s = +c.dataset.s;
@@ -200,6 +217,10 @@ addEventListener('pointerup', endGesture);
 addEventListener('pointercancel', endGesture);
 
 function setStep(t, s, v) { state.pattern[t][s] = v; drawCell(t, s); }
+function drawMute(t) {
+  names[t].classList.toggle('muted', state.mute[t]);
+  cells[t].forEach(c => c.classList.toggle('mute', state.mute[t]));
+}
 function drawCell(t, s) {
   const v = state.pattern[t][s], c = cells[t][s];
   c.classList.toggle('on', v > 0);
@@ -273,7 +294,7 @@ function scheduler() {
     const at = nextTime + (s % 2 ? (state.swing / 50 - 1) * stepMs() : 0);
     for (let t = 0; t < TRACKS; t++) {
       const v = state.pattern[t][s];
-      if (v) { noteAt(NOTES[t], v, at); setTimeout(() => flashName(t), Math.max(0, at - now)); }
+      if (v && !state.mute[t]) { noteAt(NOTES[t], v, at); setTimeout(() => flashName(t), Math.max(0, at - now)); }
     }
     setTimeout(() => showStep(s), Math.max(0, at - now));
     nextTime += stepMs();
