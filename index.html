@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#111111">
+<title>3P Sequencer · Phase 1 Test</title>
+<style>
+  :root { --bg:#111; --panel:#1c1c1c; --line:#2c2c2c; --text:#eee; --dim:#888; --accent:#e8432e; --ok:#3fbf6f; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--text);
+    font: 15px/1.35 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; user-select:none; }
+  body { display:flex; flex-direction:column; gap:10px; padding:12px; padding-left:max(12px, env(safe-area-inset-left)); padding-right:max(12px, env(safe-area-inset-right)); }
+  .row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+  button, select, input { font:inherit; color:var(--text); background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:10px 14px; }
+  button { cursor:pointer; min-height:44px; }
+  button.primary { background:var(--accent); border-color:var(--accent); color:#fff; font-weight:600; }
+  input[type=number] { width:70px; padding:8px; }
+  label { color:var(--dim); font-size:13px; display:flex; gap:6px; align-items:center; }
+  #status { font-weight:600; }
+  #status.ok { color:var(--ok); } #status.err { color:var(--accent); }
+  .pads { display:grid; grid-template-columns:repeat(6, 1fr); gap:8px; flex:1; min-height:120px; }
+  .pad { background:var(--panel); border:1px solid var(--line); border-radius:12px; display:flex; flex-direction:column;
+    align-items:center; justify-content:center; gap:6px; touch-action:none; }
+  .pad.hit { background:var(--accent); border-color:var(--accent); }
+  .pad b { font-size:20px; } .pad input { width:64px; text-align:center; }
+  #log { background:#000; color:#9c9; font:12px/1.4 ui-monospace, monospace; padding:8px; border-radius:8px; height:90px; overflow:auto; white-space:pre-wrap; }
+  .steps { display:flex; gap:3px; } .steps span { flex:1; height:6px; background:var(--line); border-radius:2px; } .steps span.on { background:var(--accent); }
+</style>
+</head>
+<body>
+
+<div class="row">
+  <button class="primary" id="connect">MIDI verbinden</button>
+  <select id="outputs"><option>– kein Ausgang –</option></select>
+  <span id="status">Nicht verbunden</span>
+</div>
+
+<div class="row">
+  <label>Kanal <input type="number" id="channel" min="1" max="16" value="10"></label>
+  <label>Velocity <input type="number" id="vel" min="1" max="127" value="100"></label>
+  <label>BPM <input type="number" id="bpm" min="40" max="240" value="120"></label>
+  <button id="play">▶ Timing-Test</button>
+  <button id="fs">Vollbild</button>
+</div>
+
+<div class="steps" id="steps"></div>
+
+<div class="pads" id="pads"></div>
+
+<div id="log"></div>
+
+<script>
+// ---------- Grundeinstellungen ----------
+// Noten-Mapping laut ChatGPT (ungeprüft): Nord-Kanal 1–6 = Noten 60, 62, 64, 65, 67, 69.
+const DEFAULT_NOTES = [60, 62, 64, 65, 67, 69];
+const LOOKAHEAD_MS = 100;   // so weit schauen wir in die Zukunft
+const TICK_MS = 25;         // so oft schaut der Scheduler nach
+const GATE_MS = 40;         // Länge der Note (Note Off danach)
+
+const $ = id => document.getElementById(id);
+const logEl = $('log');
+function log(msg) {
+  const t = new Date().toLocaleTimeString();
+  logEl.textContent = `${t}  ${msg}\n` + logEl.textContent;
+}
+
+let midi = null, out = null;
+
+// ---------- MIDI verbinden ----------
+$('connect').onclick = async () => {
+  if (!navigator.requestMIDIAccess) {
+    setStatus('Dieser Browser kann kein Web MIDI (Chrome nehmen)', 'err'); return;
+  }
+  try {
+    midi = await navigator.requestMIDIAccess({ sysex: false });
+    midi.onstatechange = e => { log(`Gerät: ${e.port.name} → ${e.port.state}`); fillOutputs(); };
+    fillOutputs();
+  } catch (e) {
+    setStatus('Zugriff verweigert: ' + e.message, 'err');
+  }
+};
+
+function fillOutputs() {
+  const sel = $('outputs');
+  const list = [...midi.outputs.values()];
+  sel.innerHTML = list.length ? '' : '<option>– kein Ausgang gefunden –</option>';
+  list.forEach(o => sel.add(new Option(o.name, o.id)));
+  log(`Gefundene Ausgänge: ${list.length ? list.map(o => o.name).join(', ') : 'keine'}`);
+  pickOutput();
+}
+$('outputs').onchange = pickOutput;
+function pickOutput() {
+  out = midi && midi.outputs.get($('outputs').value) || null;
+  if (out) setStatus('Verbunden: ' + out.name, 'ok');
+  else setStatus('Kein MIDI-Ausgang. Interface eingesteckt?', 'err');
+}
+function setStatus(text, cls) { const s = $('status'); s.textContent = text; s.className = cls || ''; }
+
+// ---------- Noten senden ----------
+const chan = () => Math.min(16, Math.max(1, +$('channel').value || 10)) - 1;
+function noteAt(note, vel, when) {
+  if (!out) return;
+  out.send([0x90 | chan(), note, vel], when);
+  out.send([0x80 | chan(), note, 0], when + GATE_MS);
+}
+
+// ---------- Pads ----------
+const padsEl = $('pads');
+const noteInputs = [];
+DEFAULT_NOTES.forEach((n, i) => {
+  const pad = document.createElement('div');
+  pad.className = 'pad';
+  pad.innerHTML = `<b>${i + 1}</b><input type="number" min="0" max="127" value="${n}">`;
+  const inp = pad.querySelector('input');
+  noteInputs.push(inp);
+  inp.addEventListener('pointerdown', e => e.stopPropagation());
+  pad.addEventListener('pointerdown', () => {
+    noteAt(+inp.value, +$('vel').value, performance.now());
+    flash(i);
+    log(`Spur ${i + 1}: Note ${inp.value}, Velocity ${$('vel').value}, Kanal ${chan() + 1}`);
+  });
+  padsEl.appendChild(pad);
+});
+function flash(i) {
+  const p = padsEl.children[i]; p.classList.add('hit');
+  setTimeout(() => p.classList.remove('hit'), 90);
+}
+
+// ---------- Timing-Test: einfacher Beat mit Look-ahead-Scheduler ----------
+// Spur 1 = Viertel auf 1 und 3, Spur 2 = 2 und 4, Spur 3 = alle 16tel mit wechselnder Velocity.
+const PATTERN = [
+  { track: 0, steps: [0, 8],  vel: () => 110 },
+  { track: 1, steps: [4, 12], vel: () => 100 },
+  { track: 2, steps: [...Array(16).keys()], vel: s => (s % 4 === 0 ? 110 : s % 2 === 0 ? 80 : 45) },
+];
+const stepsEl = $('steps');
+for (let i = 0; i < 16; i++) stepsEl.appendChild(document.createElement('span'));
+
+let playing = false, timer = null, nextTime = 0, step = 0, lateMax = 0, lastTick = 0;
+const stepMs = () => 60000 / (+$('bpm').value || 120) / 4;
+
+function scheduler() {
+  const now = performance.now();
+  if (lastTick) lateMax = Math.max(lateMax, now - lastTick - TICK_MS);
+  lastTick = now;
+  while (nextTime < now + LOOKAHEAD_MS) {
+    const s = step;
+    PATTERN.forEach(p => { if (p.steps.includes(s)) noteAt(+noteInputs[p.track].value, p.vel(s), nextTime); });
+    const delay = Math.max(0, nextTime - now);
+    setTimeout(() => showStep(s), delay);
+    nextTime += stepMs();
+    step = (step + 1) % 16;
+  }
+}
+function showStep(s) {
+  [...stepsEl.children].forEach((el, i) => el.classList.toggle('on', i === s));
+}
+
+$('play').onclick = () => {
+  if (!out) { log('Erst MIDI verbinden.'); }
+  playing = !playing;
+  if (playing) {
+    step = 0; lateMax = 0; lastTick = 0;
+    nextTime = performance.now() + 50;
+    timer = setInterval(scheduler, TICK_MS);
+    $('play').textContent = '■ Stop';
+    keepAwake();
+    log(`Timing-Test läuft mit ${$('bpm').value} BPM`);
+  } else {
+    clearInterval(timer);
+    $('play').textContent = '▶ Timing-Test';
+    showStep(-1);
+    log(`Gestoppt. Größte Scheduler-Verspätung: ${lateMax.toFixed(1)} ms (unter ${LOOKAHEAD_MS} ms = kein Aussetzer)`);
+  }
+};
+
+// ---------- Bildschirm an lassen + Vollbild ----------
+let wakeLock = null;
+async function keepAwake() {
+  try { if ('wakeLock' in navigator && !wakeLock) { wakeLock = await navigator.wakeLock.request('screen'); wakeLock.onrelease = () => wakeLock = null; } }
+  catch (e) { log('Wake Lock nicht möglich: ' + e.message); }
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && playing) keepAwake(); });
+$('fs').onclick = async () => {
+  try {
+    await document.documentElement.requestFullscreen();
+    if (screen.orientation && screen.orientation.lock) await screen.orientation.lock('landscape');
+  } catch (e) { log('Vollbild/Querformat: ' + e.message); }
+};
+
+log('Bereit. 1) Interface einstecken  2) „MIDI verbinden“  3) Pads antippen  4) Timing-Test');
+</script>
+</body>
+</html>
