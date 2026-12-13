@@ -24,13 +24,43 @@
   .bpm { display:flex; align-items:center; gap:4px; }
   .bpm output { min-width:40px; text-align:center; font-size:18px; font-variant-numeric:tabular-nums; }
   .bpm small { color:var(--dim); }
-  #midi { display:flex; align-items:center; gap:6px; max-width:170px; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
-  #midi i { width:10px; height:10px; border-radius:50%; background:var(--accent); flex:none; }
-  #midi.ok i { background:var(--ok); }
-  #midi:not(.ok) i { background:#E3B23C; }
-  #midi span { overflow:hidden; text-overflow:ellipsis; }
+  /* Pattern-Speicherplätze */
+  #slots { display:flex; gap:3px; }
+  #slots button { min-width:30px; width:30px; padding:0; font-weight:700; color:var(--dim); position:relative; }
+  #slots button.full { color:var(--text); }
+  #slots button.full::after { content:''; position:absolute; left:50%; bottom:4px; width:4px; height:4px; margin-left:-2px; border-radius:50%; background:currentColor; }
+  #slots button.cur { background:#fff; color:#111; border-color:#fff; }
+  #slots button.queued { animation:blink .5s steps(2) infinite; border-color:var(--accent); }
+  @keyframes blink { 50% { background:var(--accent); color:#fff; } }
+  /* ?-Knopf mit MIDI-Punkt */
+  #help { position:relative; font-weight:800; }
+  #help i { position:absolute; right:3px; top:3px; width:8px; height:8px; border-radius:50%; background:#E3B23C; }
+  #help.ok i { background:var(--ok); }
+  /* Menü */
+  #menu { display:none; position:fixed; inset:0; z-index:6; background:#000c; padding:12px; }
+  #menu.open { display:flex; justify-content:center; }
+  #menu .box { background:var(--panel); border:1px solid var(--line); border-radius:12px; width:min(720px, 100%);
+    max-height:100%; overflow:auto; padding:14px 18px; user-select:text; }
+  #menu h2 { font-size:17px; margin:14px 0 6px; } #menu h2:first-of-type { margin-top:0; }
+  #menu ul { margin:0; padding-left:18px; } #menu li { margin:3px 0; color:#ccc; } #menu b { color:var(--text); }
+  #menu .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin:6px 0; }
+  #menu select { font:inherit; color:var(--text); background:var(--bg); border:1px solid var(--line); border-radius:8px; min-height:40px; padding:0 8px; max-width:100%; }
+  #menu .top { display:flex; justify-content:space-between; align-items:center; position:sticky; top:-14px; background:var(--panel); padding:4px 0; }
+  #midiState { font-weight:700; } #midiState.ok { color:var(--ok); } #midiState:not(.ok) { color:#E3B23C; }
+  #toast { position:fixed; left:50%; bottom:14px; transform:translateX(-50%); background:#fff; color:#111; padding:8px 14px;
+    border-radius:8px; font-weight:700; z-index:7; display:none; }
   .spacer { flex:1; }
   a { color:var(--dim); font-size:13px; }
+
+  /* Prototyp-Leiste: Länge, Ansicht, Seiten/Spur */
+  #bar { display:flex; gap:6px; align-items:center; flex-wrap:wrap; flex:none; }
+  #bar button { min-height:34px; min-width:34px; padding:0 10px; font-size:14px; }
+  #bar button.sel { background:#fff; color:#111; border-color:#fff; }
+  #bar .grp { display:flex; gap:3px; align-items:center; }
+  #bar small { color:var(--dim); }
+  #lenOut { min-width:28px; text-align:center; font-size:17px; font-weight:700; font-variant-numeric:tabular-nums; }
+  #pages button.play { box-shadow:inset 0 -3px 0 var(--accent); }
+  #focusSel button { width:34px; padding:0; border-left:4px solid var(--c); }
 
   /* Raster */
   #grid { flex:1; display:grid; grid-template-columns:42px repeat(16, minmax(0, 1fr)) 46px; grid-template-rows:repeat(6, minmax(0, 1fr));
@@ -47,7 +77,7 @@
   .cell.on { background:linear-gradient(to top, var(--c) var(--v, 79%), color-mix(in srgb, var(--c) 30%, #1a1a1a) var(--v, 79%)); }
   .cell.mute { opacity:.3; }
   /* Master-Velocity-Fader: rechts über alle 6 Spuren. 0–200 %, Mitte = 100 % = Original */
-  #fader { grid-column:18; grid-row:1 / span 6; margin-left:4px; position:relative; background:var(--panel);
+  #fader { margin-left:4px; position:relative; background:var(--panel);
     border-radius:8px; overflow:hidden; touch-action:none; }
   #fader .fill { position:absolute; left:0; right:0; bottom:0; background:linear-gradient(#ffffffcc, #ffffff55); }
   #fader .mid { position:absolute; left:0; right:0; top:50%; border-top:2px dashed #ffffff66; }
@@ -83,16 +113,52 @@
     <output id="sw">50%</output><small>Swing</small>
     <button id="swUp" aria-label="mehr Swing">+</button>
   </div>
-  <button id="clear">Leeren</button>
+  <div id="slots"></div>
   <div class="spacer"></div>
-  <button id="midi"><i></i><span>Handy-Sound (kein MIDI)</span></button>
+  <button id="help" aria-label="Hilfe und MIDI">?<i></i></button>
   <button id="fs" aria-label="Vollbild">⛶</button>
-  <a href="test.html">Test</a>
-  <a href="proto.html">Proto</a>
 </header>
 
+<div id="bar">
+  <div class="grp"><small>Länge</small><button id="lenDown">−</button><output id="lenOut">16</output><button id="lenUp">+</button></div>
+  <div class="grp" id="views"><small>Ansicht</small>
+    <button data-v="alle">Alle</button><button data-v="seiten">Seiten</button><button data-v="fokus">Fokus</button></div>
+  <div class="grp" id="pages"></div>
+  <div class="grp" id="focusSel"></div>
+  <div class="spacer"></div>
+  <button id="clear">Leeren</button>
+</div>
 <div id="grid"></div>
 <div id="velPop"></div>
+
+<div id="menu"><div class="box">
+  <div class="top"><h2>MIDI</h2><button id="menuClose" aria-label="Schließen">✕</button></div>
+  <div class="row"><span id="midiState">Handy-Sound (kein MIDI)</span></div>
+  <div class="row"><select id="outSel"><option>– kein Ausgang –</option></select><button id="reconnect">Neu verbinden</button></div>
+  <ul>
+    <li>Kanal 10, Noten 60, 62, 64, 65, 67, 69 = Drum 1–6 der Nord Drum 3P.</li>
+    <li>Ohne Interface spielt der Sequencer eingebaute Sounds übers Handy (Kick, Snare, Hi-Hat, Tom, Clap, Ride). Erst einmal irgendwo tippen, dann ist Ton da.</li>
+    <li>Punkt am ?-Knopf: <b>grün</b> = MIDI-Interface verbunden, <b>gelb</b> = Handy-Sound.</li>
+    <li><a href="test.html">Testseite</a>: MIDI-Pads und Timing-Test zum Fehlersuchen.</li>
+  </ul>
+  <h2>Gut zu wissen</h2>
+  <ul>
+    <li><b>Step:</b> tippen = an/aus. Seitlich wischen = mehrere Steps gleich setzen.</li>
+    <li><b>Velocity:</b> Step halten oder hoch/runter ziehen. Dabei seitlich fahren = Nachbar-Steps der Spur mitziehen (z. B. Hi-Hat-Verlauf).</li>
+    <li><b>Spurnummer:</b> tippen = Mute, halten = Drum vorhören. In der Ansicht Fokus: hoch/runter wischen = Spur wechseln.</li>
+    <li><b>Länge:</b> 2 Finger auseinander = doppelt so lang, zusammen = halb so lang (auch beim Spielen). Oder − / +.</li>
+    <li><b>„Länge +“ halten:</b> verlängern und den aktuellen Beat neu wiederholen. Kurz tippen holt dagegen ein früheres längeres Muster zurück.</li>
+    <li>Kürzen löscht nichts, die 1 bleibt beim Ändern der Länge immer auf dem Takt.</li>
+    <li><b>Patterns 1–8:</b> tippen = wechseln (beim Spielen am Ende des Durchlaufs, der Knopf blinkt bis dahin). Halten = aktuelles Pattern dorthin kopieren und wechseln. Punkt = Platz ist belegt.</li>
+    <li><b>Master-Fader</b> rechts: alle Velocities gemeinsam lauter/leiser, Mitte = 100 %. Doppeltippen = 100 %.</li>
+    <li><b>Ansicht:</b> Alle = alles in einer Reihe, Seiten = 16 pro Seite („Folgen“ blättert mit), Fokus = eine Spur groß.</li>
+    <li><b>Leeren:</b> zweimal tippen, leert nur das aktuelle Pattern.</li>
+    <li>Tab verlassen oder App wechseln stoppt den Sequencer.</li>
+  </ul>
+  <h2>Projekt</h2>
+  <ul><li>Code und Versionen: <a href="https://github.com/walldog/sequencer">github.com/walldog/sequencer</a></li></ul>
+</div></div>
+<div id="toast"></div>
 
 <div id="rotate">
   <b>Bitte quer halten</b>
@@ -103,64 +169,210 @@
 <script>
 {
 // ---------- Einstellungen ----------
-const TRACKS = 6, STEPS = 16;
-const NOTES = [60, 62, 64, 65, 67, 69];   // am 12.12.26 an der 3P bestätigt
-const CHANNEL = 10;                         // globaler MIDI-Kanal der 3P
+// Variable Länge (2–64 Steps), Pinch zum Verlängern/Kürzen, drei Ansichten, 8 Pattern-Speicherplätze.
+const TRACKS = 6, MAX = 64, LENS = [2, 4, 8, 16, 32, 64];
+const NOTES = [60, 62, 64, 65, 67, 69];
+const CHANNEL = 10;
 const DEFAULT_VEL = 100;
 const LOOKAHEAD_MS = 100, TICK_MS = 25, GATE_MS = 40;
-const STORE = 'seq3p-v1';
-// Spurfarben: angelehnt an die Encoder-Farben des OP-1 Field (Orange, Ocker, Blau), auf 6 erweitert,
-// alle ähnlich hell und satt, damit keine Spur heraussticht.
+
 const COLORS = ['#F26B3A', '#E3B23C', '#4FB99F', '#4C8BF5', '#A88BEB', '#E86A92'];
 
-// ---------- Zustand (wird im Browser gemerkt) ----------
-// pattern[track][step] = Velocity (0 = aus). Als Liste pro Spur, damit Länge später wachsen kann (V1.1).
-let state = load() || { bpm: 120, pattern: Array.from({ length: TRACKS }, () => Array(STEPS).fill(0)), port: '' };
-if (state.swing == null) state.swing = 50;
-if (!state.mute) state.mute = Array(TRACKS).fill(false);
-if (state.master == null) state.master = 100;   // Master-Velocity in %, gespeicherte Velocities bleiben unverändert   // 50 % = gerade, 75 % = stark geshuffelt
-function load() { try { return JSON.parse(localStorage.getItem(STORE)); } catch (e) { return null; } }
+// ---------- Zustand ----------
+// Globale Einstellungen + 8 Pattern-Speicherplätze. Jeder Platz: pattern (6 × 64), len, mem.
+const STORE = 'seq3p-v2', SLOTS = 8;
+function load(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }
 function save() { try { localStorage.setItem(STORE, JSON.stringify(state)); } catch (e) {} }
+const pad64 = r => { const a = (r || []).slice(0, MAX); while (a.length < MAX) a.push(0); return a; };
+const emptySlot = () => ({ pattern: Array.from({ length: TRACKS }, () => Array(MAX).fill(0)), len: 16, mem: 16 });
+let state = load(STORE);
+if (!state) {   // Umzug aus der alten Version: aktueller Beat (bzw. Prototyp-Beat) wird Pattern 1
+  const old = load('seq3p-v1') || {}, pr = load('seq3p-proto');
+  const src = pr || old;
+  state = { bpm: old.bpm || 120, swing: old.swing ?? 50, mute: old.mute || Array(TRACKS).fill(false), master: old.master ?? 100,
+            port: old.port || '', view: (pr && pr.view) || 'seiten', page: 0, follow: true, focus: (pr && pr.focus) ?? 2, cur: 0,
+            slots: Array.from({ length: SLOTS }, emptySlot) };
+  if (src.pattern) state.slots[0] = { pattern: src.pattern.map(pad64), len: src.len || 16, mem: src.mem || src.len || 16 };
+}
+const S = () => state.slots[state.cur];   // aktuelles Pattern
 
 const $ = id => document.getElementById(id);
 
-// ---------- Raster aufbauen ----------
-const grid = $('grid'), cells = [], names = [];
-for (let t = 0; t < TRACKS; t++) {
-  const n = document.createElement('div');
-  n.className = 'name'; n.textContent = t + 1; n.style.setProperty('--c', COLORS[t]);
-  grid.appendChild(n); names.push(n);
-  cells[t] = [];
-  for (let s = 0; s < STEPS; s++) {
-    const c = document.createElement('div');
-    c.className = 'cell' + (Math.floor(s / 4) % 2 ? ' alt' : '') + (s && s % 4 === 0 ? ' gap' : '');
-    c.dataset.t = t; c.dataset.s = s; c.style.setProperty('--c', COLORS[t]);
-    grid.appendChild(c); cells[t][s] = c;
+let shown = -1, queued = null, offset = 0;   // queued = Pattern, das am Ende des Durchlaufs kommt; offset = wo das aktuelle Pattern losging
+// ---------- Raster aufbauen (wird bei Länge/Ansicht/Seite neu gebaut) ----------
+const grid = $('grid'), names = [];
+let cells = [];   // cells[t][s] = Element oder null (nicht sichtbar)
+const fader = document.createElement('div');
+fader.id = 'fader';
+fader.innerHTML = '<div class="fill"></div><div class="mid"></div><div class="val"></div>';
+
+function layout() {   // welche Steps sind wo zu sehen?
+  const L = S().len;
+  if (state.view === 'alle') return { rows: TRACKS, cols: L, place: (t, s) => [t, s] };
+  if (state.view === 'seiten') {
+    const cols = Math.min(L, 16), pages = Math.ceil(L / 16);
+    state.page = Math.min(state.page, pages - 1);
+    const from = state.page * 16;
+    return { rows: TRACKS, cols, place: (t, s) => (s >= from && s < from + cols) ? [t, s - from] : null };
   }
+  // fokus: eine Spur, je 16 Steps pro Zeile
+  const cols = Math.min(L, 16), rows = Math.ceil(L / 16);
+  return { rows, cols, place: (t, s) => t === state.focus ? [Math.floor(s / 16), s % 16] : null };
 }
+
+function build() {
+  grid.innerHTML = ''; names.length = 0; cells = [];
+  const lay = layout();
+  grid.style.gridTemplateColumns = `42px repeat(${lay.cols}, minmax(0, 1fr)) 46px`;
+  grid.style.gridTemplateRows = `repeat(${lay.rows}, minmax(0, 1fr))`;
+  for (let t = 0; t < TRACKS; t++) {
+    const n = document.createElement('div');
+    n.className = 'name'; n.textContent = t + 1; n.style.setProperty('--c', COLORS[t]);
+    names.push(n);
+    if (state.view !== 'fokus') { n.style.gridRow = t + 1; n.style.gridColumn = 1; grid.appendChild(n); }
+    else if (t === state.focus) { n.style.gridRow = `1 / span ${lay.rows}`; n.style.gridColumn = 1; grid.appendChild(n); }
+    cells[t] = [];
+    for (let s = 0; s < S().len; s++) {
+      const p = lay.place(t, s);
+      if (!p) { cells[t][s] = null; continue; }
+      const c = document.createElement('div');
+      c.className = 'cell' + (Math.floor(s / 4) % 2 ? ' alt' : '') + (p[1] && s % 4 === 0 ? ' gap' : '');
+      c.dataset.t = t; c.dataset.s = s; c.style.setProperty('--c', COLORS[t]);
+      c.style.gridRow = p[0] + 1; c.style.gridColumn = p[1] + 2;
+      grid.appendChild(c); cells[t][s] = c;
+    }
+  }
+  fader.style.gridColumn = lay.cols + 2; fader.style.gridRow = `1 / span ${lay.rows}`;
+  grid.appendChild(fader);
+  buildBar(); paint();
+  if (shown >= 0) { const s = shown; shown = -1; showStep(s); }
+}
+
+function buildSlots() {
+  $('slots').innerHTML = state.slots.map((sl, i) => {
+    const full = sl.pattern.some(r => r.slice(0, sl.len).some(v => v > 0));
+    return `<button data-slot="${i}" class="${i === state.cur ? 'cur' : ''} ${full ? 'full' : ''} ${i === queued ? 'queued' : ''}">${i + 1}</button>`;
+  }).join('');
+}
+function buildBar() {
+  buildSlots();
+  $('lenOut').textContent = S().len;
+  document.querySelectorAll('#views button').forEach(b => b.classList.toggle('sel', b.dataset.v === state.view));
+  const pages = Math.ceil(S().len / 16);
+  $('pages').innerHTML = state.view === 'seiten' && pages > 1
+    ? [...Array(pages).keys()].map(i => `<button data-p="${i}" class="${i === state.page ? 'sel' : ''}">${i + 1}</button>`).join('')
+      + `<button id="follow" class="${state.follow ? 'sel' : ''}">Folgen</button>` : '';
+  $('focusSel').innerHTML = state.view === 'fokus'
+    ? COLORS.map((c, t) => `<button data-f="${t}" style="--c:${c}" class="${t === state.focus ? 'sel' : ''}">${t + 1}</button>`).join('') : '';
+}
+$('views').onclick = e => { const v = e.target.dataset.v; if (v) { state.view = v; save(); build(); } };
+$('pages').onclick = e => {
+  if (e.target.id === 'follow') { state.follow = !state.follow; save(); buildBar(); return; }
+  const p = e.target.dataset.p; if (p != null) { state.page = +p; state.follow = false; save(); build(); }
+};
+$('focusSel').onclick = e => { const f = e.target.dataset.f; if (f != null) { state.focus = +f; save(); build(); } };
+
+// ---------- Patterns wechseln / kopieren ----------
+function toast(t) { const el = $('toast'); el.textContent = t; el.style.display = 'block'; clearTimeout(el.tm); el.tm = setTimeout(() => el.style.display = 'none', 1400); }
+function switchTo(i) {
+  if (i === state.cur && queued === null) return;
+  if (playing) { queued = i === state.cur ? null : i; buildSlots(); }   // beim Spielen: am Ende des Durchlaufs
+  else { state.cur = i; queued = null; save(); build(); }
+}
+{ let hold = null, done = false, idx = -1;
+  $('slots').addEventListener('pointerdown', e => {
+    const b = e.target.closest('[data-slot]'); if (!b) return;
+    idx = +b.dataset.slot; done = false;
+    hold = setTimeout(() => {   // halten = aktuelles Pattern dorthin kopieren
+      done = true;
+      if (idx !== state.cur) { state.slots[idx] = JSON.parse(JSON.stringify(S())); save(); toast(`Pattern ${state.cur + 1} → ${idx + 1} kopiert`); switchTo(idx); }
+    }, 600);
+  });
+  $('slots').addEventListener('pointerup', () => { clearTimeout(hold); if (!done && idx >= 0) switchTo(idx); idx = -1; });
+  $('slots').addEventListener('pointerleave', () => { clearTimeout(hold); idx = -1; });
+}
+
+// ---------- Länge ändern ----------
+// Länger: die bisherigen Steps werden wiederholt (8 → 16 = 2× dasselbe). Kürzer: hinten abschneiden.
+// Die Zählung läuft global weiter (abs), deshalb bleibt die 1 immer auf dem Taktanfang.
+// Länge ändern.
+// Kürzen: hinten wird nur ausgeblendet, nichts gelöscht.
+// Verlängern: Steps, die es vorher schon gab, kommen unverändert zurück (32 → 16 → 32 = altes 32er-Muster).
+//             Ganz neue Steps werden mit dem aktuellen Beat gefüllt (wiederholt).
+// repeat = true (Länge + gedrückt halten): alles Neue mit dem aktuellen kurzen Beat überschreiben.
+function setLen(L, repeat) {
+  L = Math.max(LENS[0], Math.min(MAX, L));
+  if (L === S().len) return;
+  if (L > S().len) {
+    for (const row of S().pattern)
+      for (let i = S().len; i < L; i++) if (repeat || i >= S().mem) row[i] = row[i % S().len];
+    S().mem = repeat ? L : Math.max(S().mem, L);
+  } else S().mem = Math.max(S().mem, S().len);
+  S().len = L; save(); build();
+  flashLen(repeat);
+}
+function flashLen(repeat) { const o = $('lenOut'); o.style.color = repeat ? '#4FB99F' : 'var(--accent)'; setTimeout(() => o.style.color = '', 400); }
+function flashLen() { const o = $('lenOut'); o.style.color = 'var(--accent)'; setTimeout(() => o.style.color = '', 300); }
+// + kurz = verlängern (alte Steps zurückholen), + halten = verlängern und mit dem aktuellen Beat wiederholen
+{ let hold = null, done = false;
+  $('lenUp').addEventListener('pointerdown', () => { done = false; hold = setTimeout(() => { done = true; setLen(S().len * 2, true); }, 500); });
+  $('lenUp').addEventListener('pointerup', () => { clearTimeout(hold); if (!done) setLen(S().len * 2); });
+  $('lenUp').addEventListener('pointerleave', () => clearTimeout(hold)); }
+$('lenDown').onclick = () => setLen(S().len / 2);
+
+// Zwei Finger auseinander = doppelt so lang, zusammen = halb so lang (live, ohne Stopp)
+const touches = new Map(); let pinch = null;
+grid.addEventListener('pointerdown', e => {
+  touches.set(e.pointerId, e.clientX);
+  if (touches.size === 2) {
+    if (g) { clearTimeout(g.timer); if (g.mode === 'paint' || g.mode === 'vel') endGesture(true); g = null; }
+    const xs = [...touches.values()]; pinch = { d0: Math.abs(xs[0] - xs[1]) };
+  }
+}, true);
+addEventListener('pointermove', e => {
+  if (!touches.has(e.pointerId)) return;
+  touches.set(e.pointerId, e.clientX);
+  if (pinch && touches.size === 2) {
+    const xs = [...touches.values()], d = Math.abs(xs[0] - xs[1]);
+    if (d > pinch.d0 * 1.5 + 20) { setLen(S().len * 2); pinch.d0 = d; }
+    else if (d < pinch.d0 / 1.5 - 20) { setLen(S().len / 2); pinch.d0 = d; }
+  }
+});
+['pointerup', 'pointercancel'].forEach(ev => addEventListener(ev, e => { touches.delete(e.pointerId); if (touches.size < 2) pinch = null; }));
+
 // Audio beim ersten Antippen freischalten (sonst bleibt der Handy-Sound stumm)
 addEventListener('pointerdown', () => { if (!out) audio(); }, { once: true });
 
 // Master-Fader
-const fader = document.createElement('div');
-fader.id = 'fader';
-fader.innerHTML = '<div class="fill"></div><div class="mid"></div><div class="val"></div>';
-grid.appendChild(fader);
 function drawFader() {
   fader.querySelector('.fill').style.height = (state.master / 2) + '%';
   fader.querySelector('.val').textContent = state.master + '%';
 }
 function paint() {
   for (let t = 0; t < TRACKS; t++)
-    for (let s = 0; s < STEPS; s++) drawCell(t, s);
+    for (let s = 0; s < S().len; s++) drawCell(t, s);
   for (let t = 0; t < TRACKS; t++) drawMute(t);
   drawFader();
   $('bpm').textContent = state.bpm;
   $('sw').textContent = state.swing + '%';
 }
-paint();
 
 // ---------- Gesten ----------
+let nameG = null;   // laufende Geste auf einer Spurnummer
+addEventListener('pointermove', e => {
+  if (!nameG || state.view !== 'fokus' || nameG.done) return;
+  const dy = e.clientY - nameG.y;
+  if (Math.abs(dy) > 35) {   // hoch wischen = nächste Spur (3 → 4), runter = vorige
+    clearTimeout(nameG.hold); nameG.done = true;
+    state.focus = (state.focus + (dy < 0 ? 1 : -1) + TRACKS) % TRACKS; save(); build();
+  }
+});
+addEventListener('pointerup', () => {
+  if (!nameG) return;
+  clearTimeout(nameG.hold);
+  if (!nameG.done) { const t = nameG.t; state.mute[t] = !state.mute[t]; drawMute(t); save(); }
+  nameG = null;
+});
 // Kurz tippen          = Step an/aus
 // Wischen über Steps   = alle gleich setzen (wie der erste)
 // Halten oder hoch/runter ziehen = Velocity (1–127), große Zahl über dem Finger
@@ -169,27 +381,24 @@ let g = null;   // laufende Geste
 const pop = $('velPop');
 
 grid.addEventListener('pointerdown', e => {
+  if (pinch) return;
   const c = e.target.closest('.cell');
   if (!c) {
     const nm = e.target.closest('.name');
-    if (nm) {   // Spurnummer: kurz tippen = Mute an/aus, halten = Drum vorhören
+    if (nm) {   // Spurnummer: kurz tippen = Mute, halten = vorhören, im Fokus hoch/runter wischen = Spur wechseln
       const t = names.indexOf(nm);
-      const hold = setTimeout(() => { noteAt(NOTES[t], DEFAULT_VEL, performance.now()); flashName(t); nm.dataset.held = 1; }, HOLD_MS);
-      nm.addEventListener('pointerup', () => {
-        clearTimeout(hold);
-        if (!nm.dataset.held) { state.mute[t] = !state.mute[t]; drawMute(t); save(); }
-        delete nm.dataset.held;
-      }, { once: true });
+      nameG = { t, y: e.clientY, done: false };
+      nameG.hold = setTimeout(() => { if (!nameG || nameG.done) return; noteAt(NOTES[t], DEFAULT_VEL, performance.now()); flashName(t); nameG.done = true; }, HOLD_MS);
     }
     return;
   }
   const t = +c.dataset.t, s = +c.dataset.s;
-  g = { t, s, x: e.clientX, y: e.clientY, mode: 'tap', startVel: state.pattern[t][s] };
+  g = { t, s, x: e.clientX, y: e.clientY, mode: 'tap', startVel: S().pattern[t][s], top: c.getBoundingClientRect().top };
   g.timer = setTimeout(() => { if (g && g.mode === 'tap') startVel(e.clientX, e.clientY); }, HOLD_MS);
 });
 
 addEventListener('pointermove', e => {
-  if (!g) return;
+  if (!g || pinch) return;
   const dx = e.clientX - g.x, dy = e.clientY - g.y;
   if (g.mode === 'tap') {
     const el = document.elementFromPoint(e.clientX, e.clientY);
@@ -197,7 +406,7 @@ addEventListener('pointermove', e => {
     if (c && (+c.dataset.t !== g.t || +c.dataset.s !== g.s)) {
       // in ein anderes Feld gewischt → Malen
       clearTimeout(g.timer);
-      g.mode = 'paint'; g.val = state.pattern[g.t][g.s] ? 0 : DEFAULT_VEL;
+      g.mode = 'paint'; g.val = S().pattern[g.t][g.s] ? 0 : DEFAULT_VEL;
       setStep(g.t, g.s, g.val);
     } else if (Math.abs(dy) > MOVE_PX && Math.abs(dy) > Math.abs(dx)) {
       clearTimeout(g.timer); startVel(e.clientX, e.clientY);
@@ -214,19 +423,23 @@ addEventListener('pointermove', e => {
     // Links/rechts = Nachbar-Steps derselben Spur mitbearbeiten (nur aktive Steps), z. B. Hi-Hat-Verläufe
     const col = colAt(e.clientX);
     if (col !== g.col) { g.col = col; }
-    if (col === g.s || state.pattern[g.t][col] > 0) { setStep(g.t, col, v); g.touched.add(col); cells[g.t][col].classList.add('edit'); }
+    if (col === g.s || S().pattern[g.t][col] > 0) { setStep(g.t, col, v); g.touched.add(col); cells[g.t][col] && cells[g.t][col].classList.add('edit'); }
     showPop(e.clientX, e.clientY, v);
   }
 });
 
-function colAt(x) {   // Step-Spalte unter dem Finger (in der Spur der Geste)
-  const row = cells[g.t];
-  for (let s = 0; s < STEPS; s++) { const r = row[s].getBoundingClientRect(); if (x < r.right + 2) return s; }
-  return STEPS - 1;
+function colAt(x) {   // Step unter dem Finger: gleiche Spur und gleiche sichtbare Zeile wie der Start-Step
+  let last = g.s;
+  for (let s = 0; s < S().len; s++) {
+    const c = cells[g.t][s]; if (!c) continue;
+    const r = c.getBoundingClientRect(); if (Math.abs(r.top - g.top) > 2) continue;
+    last = s; if (x < r.right + 2) return s;
+  }
+  return last;
 }
 function startVel(x, y) {
   g.mode = 'vel'; g.vy = y; g.col = g.s; g.touched = new Set([g.s]);
-  g.base = state.pattern[g.t][g.s] || DEFAULT_VEL;
+  g.base = S().pattern[g.t][g.s] || DEFAULT_VEL;
   // Platz bis zum Rand (minus Rand) auf den restlichen Wertebereich verteilen, aber nie gröber als nötig
   const room = 12;
   g.pxUp = Math.min(PX_PER_VEL, Math.max(0.15, (y - room) / Math.max(1, 127 - g.base)));
@@ -241,13 +454,13 @@ function showPop(x, y, v) {
   pop.style.left = Math.max(40, Math.min(innerWidth - 40, x)) + 'px';
   pop.style.top = Math.max(50, y - 40) + 'px';
 }
-function endGesture() {
+function endGesture(cancel) {
   if (!g) return;
   clearTimeout(g.timer);
-  if (g.mode === 'tap') setStep(g.t, g.s, state.pattern[g.t][g.s] ? 0 : DEFAULT_VEL);
+  if (g.mode === 'tap' && cancel !== true && !pinch) setStep(g.t, g.s, S().pattern[g.t][g.s] ? 0 : DEFAULT_VEL);
   if (g.mode === 'vel') {
-    g.touched.forEach(s => cells[g.t][s].classList.remove('edit')); pop.style.display = 'none';
-    if (!playing) noteAt(NOTES[g.t], state.pattern[g.t][g.s], performance.now());   // neue Lautstärke vorhören
+    g.touched.forEach(s => cells[g.t][s] && cells[g.t][s].classList.remove('edit')); pop.style.display = 'none';
+    if (!playing && cancel !== true) noteAt(NOTES[g.t], S().pattern[g.t][g.s], performance.now());   // neue Lautstärke vorhören
   }
   g = null; save();
 }
@@ -273,20 +486,21 @@ addEventListener('pointerup', () => { if (fDrag) { fDrag = false; save(); } });
 // Velocity, die wirklich gesendet wird: Original × Master, mindestens 1, höchstens 127
 const outVel = v => Math.max(1, Math.min(127, Math.round(v * state.master / 100)));
 
-function setStep(t, s, v) { state.pattern[t][s] = v; drawCell(t, s); }
+function setStep(t, s, v) { S().pattern[t][s] = v; drawCell(t, s); }
 function drawMute(t) {
   names[t].classList.toggle('muted', state.mute[t]);
-  cells[t].forEach(c => c.classList.toggle('mute', state.mute[t]));
+  cells[t].forEach(c => c && c.classList.toggle('mute', state.mute[t]));
 }
 function drawCell(t, s) {
-  const v = state.pattern[t][s], c = cells[t][s];
+  const v = S().pattern[t][s], c = cells[t][s];
+  if (!c) return;
   c.classList.toggle('on', v > 0);
   c.style.setProperty('--v', Math.round(v / 127 * 100) + '%');
 }
 
 $('clear').onclick = () => {
   if ($('clear').dataset.sure) {
-    state.pattern.forEach(r => r.fill(0)); paint(); save();
+    S().pattern.forEach(r => r.fill(0)); S().mem = S().len; paint(); save();
     delete $('clear').dataset.sure; $('clear').textContent = 'Leeren';
   } else {   // zweimal tippen, damit nichts aus Versehen weg ist
     $('clear').dataset.sure = 1; $('clear').textContent = 'Sicher?';
@@ -325,11 +539,17 @@ async function connect(silent) {
 function pickOutput() {
   const list = [...midi.outputs.values()];
   out = list.find(o => o.name === state.port) || list[0] || null;
-  if (out) { state.port = out.name; save(); midiStatus(true, out.name); }
+  $('outSel').innerHTML = list.length ? '' : '<option>– kein Ausgang –</option>';
+  list.forEach(o => { const op = new Option(o.name, o.id); op.selected = out && o.id === out.id; $('outSel').add(op); });
+  if (out) { state.port = out.name; save(); midiStatus(true, 'Verbunden: ' + out.name); }
   else midiStatus(false, 'Handy-Sound (kein MIDI)');
 }
-function midiStatus(ok, text) { $('midi').classList.toggle('ok', ok); $('midi').querySelector('span').textContent = text; }
-$('midi').onclick = () => connect(false);
+function midiStatus(ok, text) { $('help').classList.toggle('ok', ok); $('midiState').classList.toggle('ok', ok); $('midiState').textContent = text; }
+$('outSel').onchange = () => { const o = midi && midi.outputs.get($('outSel').value); if (o) { state.port = o.name; pickOutput(); } };
+$('reconnect').onclick = () => connect(false);
+$('help').onclick = () => { $('menu').classList.add('open'); if (!midi) connect(true); };
+$('menuClose').onclick = () => $('menu').classList.remove('open');
+$('menu').addEventListener('pointerdown', e => { if (e.target.id === 'menu') $('menu').classList.remove('open'); });
 // Wenn die Erlaubnis schon da ist, direkt verbinden
 if (navigator.permissions) navigator.permissions.query({ name: 'midi' }).then(p => { if (p.state === 'granted') connect(true); }).catch(() => {});
 
@@ -390,28 +610,40 @@ function noteAt(note, vel, when) {
 }
 
 // ---------- Abspielen (Look-ahead-Scheduler, in Phase 1 getestet) ----------
-let playing = false, timer = null, nextTime = 0, step = 0;
+let playing = false, timer = null, nextTime = 0, abs = 0;   // abs = Steps seit Play, nie zurückgesetzt → die 1 bleibt fest
 const stepMs = () => 60000 / state.bpm / 4;   // 16tel
 function scheduler() {
   const now = performance.now();
   while (nextTime < now + LOOKAHEAD_MS) {
-    const s = step;
+    // Pattern-Wechsel genau am Ende eines Durchlaufs (bei kurzen Patterns spätestens nach 16 Steps = 1 Takt)
+    if (queued !== null && (abs - offset) % Math.max(S().len, 16) === 0 && abs > offset) {
+      state.cur = queued; queued = null; offset = abs; save();
+      setTimeout(build, Math.max(0, nextTime - now));
+    }
+    const s = (abs - offset) % S().len;
     // Swing: jede zweite 16tel wird nach hinten geschoben. 50 % = gerade, 66 % ≈ Triolen-Shuffle, 75 % = Maximum
     const at = nextTime + (s % 2 ? (state.swing / 50 - 1) * stepMs() : 0);
     for (let t = 0; t < TRACKS; t++) {
-      const v = state.pattern[t][s];
+      const v = S().pattern[t][s];
       if (v && !state.mute[t]) { noteAt(NOTES[t], outVel(v), at); setTimeout(() => flashName(t), Math.max(0, at - now)); }
     }
     setTimeout(() => showStep(s), Math.max(0, at - now));
     nextTime += stepMs();
-    step = (step + 1) % STEPS;
+    abs++;
   }
 }
-let shown = -1;
 function showStep(s) {
-  if (shown >= 0) for (let t = 0; t < TRACKS; t++) cells[t][shown].classList.remove('now');
+  if (shown >= 0) for (let t = 0; t < TRACKS; t++) { const c = cells[t] && cells[t][shown]; if (c) c.classList.remove('now'); }
+  if (s >= 0 && !playing) return;   // verspätete Anzeige nach Stopp ignorieren
   shown = s;
-  if (s >= 0) for (let t = 0; t < TRACKS; t++) cells[t][s].classList.add('now');
+  if (s < 0) return;
+  // Seiten-Ansicht: beim Abspielen mitblättern (wenn „Folgen“ an), Seitenknopf zeigt, wo der Beat gerade ist
+  if (state.view === 'seiten') {
+    const p = Math.floor(s / 16);
+    if (state.follow && p !== state.page) { state.page = p; build(); return; }
+    document.querySelectorAll('#pages [data-p]').forEach(b => b.classList.toggle('play', +b.dataset.p === p));
+  }
+  for (let t = 0; t < TRACKS; t++) { const c = cells[t][s]; if (c) c.classList.add('now'); }
 }
 function flashName(t) { names[t].classList.add('hit'); setTimeout(() => names[t].classList.remove('hit'), 80); }
 
@@ -422,7 +654,7 @@ $('play').onclick = () => {
   if (playing) {
     if (!out) connect(false);
     audio();   // Audio muss im Tipp freigeschaltet werden (Browser-Regel)
-    step = 0; nextTime = performance.now() + 50;
+    abs = 0; offset = 0; nextTime = performance.now() + 50;
     timer = setInterval(scheduler, TICK_MS);
     keepAwake();
   } else stopPlay();
@@ -430,12 +662,15 @@ $('play').onclick = () => {
 function stopPlay() {
   if (!playing && !timer) return;
   playing = false; clearInterval(timer); timer = null; showStep(-1);
+  if (queued !== null) { state.cur = queued; queued = null; save(); build(); }
   $('play').classList.remove('on'); $('play').textContent = '▶';
   if (out) out.send([0xB0 | (CHANNEL - 1), 123, 0]);   // All Notes Off, damit nichts hängen bleibt
 }
 // Tab verlassen, App wechseln oder Tab schließen = Stopp (im Hintergrund würde das Timing eh stolpern)
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') stopPlay(); });
 addEventListener('pagehide', stopPlay);
+
+build();
 
 // ---------- Bildschirm an + Vollbild quer ----------
 let wakeLock = null;
