@@ -150,6 +150,7 @@
     <li><b>„Länge +“ halten:</b> verlängern und den aktuellen Beat neu wiederholen. Kurz tippen holt dagegen ein früheres längeres Muster zurück.</li>
     <li>Kürzen löscht nichts, die 1 bleibt beim Ändern der Länge immer auf dem Takt.</li>
     <li><b>Patterns 1–8:</b> tippen = wechseln (beim Spielen am Ende des Durchlaufs, der Knopf blinkt bis dahin). Halten = aktuelles Pattern dorthin kopieren und wechseln. Punkt = Platz ist belegt.</li>
+    <li><b>Kopieren per Halten</b> gibt es auch bei den Seiten-Knöpfen (aktuelle Seite → andere Seite, alle Spuren) und bei den Spur-Knöpfen im Fokus (aktuelle Spur → andere Spur).</li>
     <li><b>Master-Fader</b> rechts: alle Velocities gemeinsam lauter/leiser, Mitte = 100 %. Doppeltippen = 100 %.</li>
     <li><b>Ansicht:</b> Alle = alles in einer Reihe, Seiten = 16 pro Seite („Folgen“ blättert mit), Fokus = eine Spur groß.</li>
     <li><b>Leeren:</b> zweimal tippen, leert nur das aktuelle Pattern.</li>
@@ -266,11 +267,30 @@ function buildBar() {
     ? COLORS.map((c, t) => `<button data-f="${t}" style="--c:${c}" class="${t === state.focus ? 'sel' : ''}">${t + 1}</button>`).join('') : '';
 }
 $('views').onclick = e => { const v = e.target.dataset.v; if (v) { state.view = v; save(); build(); } };
-$('pages').onclick = e => {
-  if (e.target.id === 'follow') { state.follow = !state.follow; save(); buildBar(); return; }
-  const p = e.target.dataset.p; if (p != null) { state.page = +p; state.follow = false; save(); build(); }
-};
-$('focusSel').onclick = e => { const f = e.target.dataset.f; if (f != null) { state.focus = +f; save(); build(); } };
+// Knopf kurz tippen = auswählen, halten = Aktuelles dorthin kopieren (wie bei den Pattern-Knöpfen)
+function holdButtons(box, attr, tap, hold) {
+  let tm = null, done = false, val = null;
+  box.addEventListener('pointerdown', e => {
+    const b = e.target.closest(`[${attr}]`); if (!b) return;
+    val = +b.getAttribute(attr); done = false;
+    tm = setTimeout(() => { done = true; hold(val); }, 600);
+  });
+  box.addEventListener('pointerup', () => { clearTimeout(tm); if (!done && val !== null) tap(val); val = null; });
+  box.addEventListener('pointerleave', () => { clearTimeout(tm); val = null; });
+}
+$('pages').addEventListener('click', e => { if (e.target.id === 'follow') { state.follow = !state.follow; save(); buildBar(); } });
+// Seiten: halten = aktuelle Seite (alle Spuren) auf diese Seite kopieren
+holdButtons($('pages'), 'data-p', p => { state.page = p; state.follow = false; save(); build(); }, p => {
+  if (p === state.page) return;
+  for (const row of S().pattern) for (let i = 0; i < 16; i++) row[p * 16 + i] = row[state.page * 16 + i];
+  toast(`Seite ${state.page + 1} → ${p + 1} kopiert`); state.page = p; state.follow = false; save(); build();
+});
+// Fokus: halten = aktuelle Spur (alle Steps inkl. Velocity) auf diese Spur kopieren
+holdButtons($('focusSel'), 'data-f', f => { state.focus = f; save(); build(); }, f => {
+  if (f === state.focus) return;
+  S().pattern[f] = S().pattern[state.focus].slice();
+  toast(`Spur ${state.focus + 1} → ${f + 1} kopiert`); state.focus = f; save(); build();
+});
 
 // ---------- Patterns wechseln / kopieren ----------
 function toast(t) { const el = $('toast'); el.textContent = t; el.style.display = 'block'; clearTimeout(el.tm); el.tm = setTimeout(() => el.style.display = 'none', 1400); }
