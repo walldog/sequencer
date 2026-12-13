@@ -139,6 +139,7 @@ if (state.swing == null) state.swing = 50;
 if (!state.mute) state.mute = Array(TRACKS).fill(false);
 if (state.master == null) state.master = 100;
 if (!state.len) state.len = 16;
+if (!state.mem) state.mem = state.len;   // bis wohin der Beat schon mal "ausgearbeitet" war (für Kürzen → wieder Verlängern)
 if (!state.view) state.view = 'seiten';
 if (state.page == null) state.page = 0;
 if (state.follow == null) state.follow = true;
@@ -217,15 +218,29 @@ $('focusSel').onclick = e => { const f = e.target.dataset.f; if (f != null) { st
 // ---------- Länge ändern ----------
 // Länger: die bisherigen Steps werden wiederholt (8 → 16 = 2× dasselbe). Kürzer: hinten abschneiden.
 // Die Zählung läuft global weiter (abs), deshalb bleibt die 1 immer auf dem Taktanfang.
-function setLen(L) {
+// Länge ändern.
+// Kürzen: hinten wird nur ausgeblendet, nichts gelöscht.
+// Verlängern: Steps, die es vorher schon gab, kommen unverändert zurück (32 → 16 → 32 = altes 32er-Muster).
+//             Ganz neue Steps werden mit dem aktuellen Beat gefüllt (wiederholt).
+// repeat = true (Länge + gedrückt halten): alles Neue mit dem aktuellen kurzen Beat überschreiben.
+function setLen(L, repeat) {
   L = Math.max(LENS[0], Math.min(MAX, L));
   if (L === state.len) return;
-  if (L > state.len) for (const row of state.pattern) for (let i = state.len; i < L; i++) row[i] = row[i % state.len];
+  if (L > state.len) {
+    for (const row of state.pattern)
+      for (let i = state.len; i < L; i++) if (repeat || i >= state.mem) row[i] = row[i % state.len];
+    state.mem = repeat ? L : Math.max(state.mem, L);
+  } else state.mem = Math.max(state.mem, state.len);
   state.len = L; save(); build();
-  flashLen();
+  flashLen(repeat);
 }
+function flashLen(repeat) { const o = $('lenOut'); o.style.color = repeat ? '#4FB99F' : 'var(--accent)'; setTimeout(() => o.style.color = '', 400); }
 function flashLen() { const o = $('lenOut'); o.style.color = 'var(--accent)'; setTimeout(() => o.style.color = '', 300); }
-$('lenUp').onclick = () => setLen(state.len * 2);
+// + kurz = verlängern (alte Steps zurückholen), + halten = verlängern und mit dem aktuellen Beat wiederholen
+{ let hold = null, done = false;
+  $('lenUp').addEventListener('pointerdown', () => { done = false; hold = setTimeout(() => { done = true; setLen(state.len * 2, true); }, 500); });
+  $('lenUp').addEventListener('pointerup', () => { clearTimeout(hold); if (!done) setLen(state.len * 2); });
+  $('lenUp').addEventListener('pointerleave', () => clearTimeout(hold)); }
 $('lenDown').onclick = () => setLen(state.len / 2);
 
 // Zwei Finger auseinander = doppelt so lang, zusammen = halb so lang (live, ohne Stopp)
@@ -266,6 +281,21 @@ function paint() {
 }
 
 // ---------- Gesten ----------
+let nameG = null;   // laufende Geste auf einer Spurnummer
+addEventListener('pointermove', e => {
+  if (!nameG || state.view !== 'fokus' || nameG.done) return;
+  const dy = e.clientY - nameG.y;
+  if (Math.abs(dy) > 35) {   // hoch wischen = nächste Spur (3 → 4), runter = vorige
+    clearTimeout(nameG.hold); nameG.done = true;
+    state.focus = (state.focus + (dy < 0 ? 1 : -1) + TRACKS) % TRACKS; save(); build();
+  }
+});
+addEventListener('pointerup', () => {
+  if (!nameG) return;
+  clearTimeout(nameG.hold);
+  if (!nameG.done) { const t = nameG.t; state.mute[t] = !state.mute[t]; drawMute(t); save(); }
+  nameG = null;
+});
 // Kurz tippen          = Step an/aus
 // Wischen über Steps   = alle gleich setzen (wie der erste)
 // Halten oder hoch/runter ziehen = Velocity (1–127), große Zahl über dem Finger
@@ -278,14 +308,10 @@ grid.addEventListener('pointerdown', e => {
   const c = e.target.closest('.cell');
   if (!c) {
     const nm = e.target.closest('.name');
-    if (nm) {   // Spurnummer: kurz tippen = Mute an/aus, halten = Drum vorhören
+    if (nm) {   // Spurnummer: kurz tippen = Mute, halten = vorhören, im Fokus hoch/runter wischen = Spur wechseln
       const t = names.indexOf(nm);
-      const hold = setTimeout(() => { noteAt(NOTES[t], DEFAULT_VEL, performance.now()); flashName(t); nm.dataset.held = 1; }, HOLD_MS);
-      nm.addEventListener('pointerup', () => {
-        clearTimeout(hold);
-        if (!nm.dataset.held) { state.mute[t] = !state.mute[t]; drawMute(t); save(); }
-        delete nm.dataset.held;
-      }, { once: true });
+      nameG = { t, y: e.clientY, done: false };
+      nameG.hold = setTimeout(() => { if (!nameG || nameG.done) return; noteAt(NOTES[t], DEFAULT_VEL, performance.now()); flashName(t); nameG.done = true; }, HOLD_MS);
     }
     return;
   }
@@ -397,7 +423,7 @@ function drawCell(t, s) {
 
 $('clear').onclick = () => {
   if ($('clear').dataset.sure) {
-    state.pattern.forEach(r => r.fill(0)); paint(); save();
+    state.pattern.forEach(r => r.fill(0)); state.mem = state.len; paint(); save();
     delete $('clear').dataset.sure; $('clear').textContent = 'Leeren';
   } else {   // zweimal tippen, damit nichts aus Versehen weg ist
     $('clear').dataset.sure = 1; $('clear').textContent = 'Sicher?';
