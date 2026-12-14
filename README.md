@@ -9,7 +9,7 @@ Step-Sequencer als Web-App für das Pixel 5, steuert die Nord Drum 3P per MIDI.
 ## Stand (V1.1)
 - `index.html`: der Sequencer
   - 6 Spuren, Länge 2–64 Steps (2-Finger-Pinch = ×2 / ÷2, auch beim Spielen; die 1 bleibt auf dem Takt; Kürzen löscht nichts)
-  - Ansichten: Alle / Seiten (16 pro Seite, „Folgen“) / Fokus (eine Spur groß, Spur per Wischen wechseln)
+  - Ansichten: Alle / Seiten (16 pro Seite, „Folgen“) / Fokus (eine Spur groß, Spur per Wischen wechseln) / Live (Mute-Pads, Stutter 1/4–1/32 + Triolen, Fader)
   - 8 Pattern-Speicherplätze (tippen = wechseln am Ende des Durchlaufs, halten = kopieren)
   - Ratchets: Step 2×/3×/4× schnell antippen = 2/3/4 Schläge pro Step (oder „Teilen“-Modus)
   - Kopieren per Halten: Pattern-, Seiten- und Fokus-Spur-Knöpfe

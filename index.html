@@ -93,6 +93,13 @@
   .cell.rat { position:relative; }
   .cell.rat::after { content:''; position:absolute; inset:0; border-radius:inherit; pointer-events:none;
     background:repeating-linear-gradient(to right, transparent 0 calc(100% / var(--r) - 3px), var(--bg) calc(100% / var(--r) - 3px) calc(100% / var(--r))); }
+  /* Live-Ansicht: links Mute-Pads, Mitte Stutter-Pads, rechts Master-Fader */
+  .pane { display:grid; gap:6px; min-height:0; }
+  .pane .name { font-size:26px; border-left-width:6px; border-radius:10px; }
+  .stut { background:var(--panel); border:1px solid var(--line); border-radius:10px; display:flex; flex-direction:column;
+    align-items:center; justify-content:center; font-size:22px; font-weight:800; touch-action:none; }
+  .stut small { font-size:11px; font-weight:600; color:var(--dim); }
+  .stut.on { background:var(--accent); border-color:var(--accent); color:#fff; } .stut.on small { color:#fff; }
   #split.sel { background:#fff; color:#111; border-color:#fff; }
 
   /* Hochformat-Hinweis */
@@ -127,7 +134,7 @@
 <div id="bar">
   <div class="grp"><small>Länge</small><button id="lenDown">−</button><output id="lenOut">16</output><button id="lenUp">+</button></div>
   <div class="grp" id="views"><small>Ansicht</small>
-    <button data-v="alle">Alle</button><button data-v="seiten">Seiten</button><button data-v="fokus">Fokus</button></div>
+    <button data-v="alle">Alle</button><button data-v="seiten">Seiten</button><button data-v="fokus">Fokus</button><button data-v="live">Live</button></div>
   <div class="grp" id="pages"></div>
   <div class="grp" id="focusSel"></div>
   <div class="spacer"></div>
@@ -158,7 +165,8 @@
     <li><b>Patterns 1–8:</b> tippen = wechseln (beim Spielen am Ende des Durchlaufs, der Knopf blinkt bis dahin). Halten = aktuelles Pattern dorthin kopieren und wechseln. Punkt = Platz ist belegt.</li>
     <li><b>Kopieren per Halten</b> gibt es auch bei den Seiten-Knöpfen (aktuelle Seite → andere Seite, alle Spuren) und bei den Spur-Knöpfen im Fokus (aktuelle Spur → andere Spur).</li>
     <li><b>Master-Fader</b> rechts: alle Velocities gemeinsam lauter/leiser, Mitte = 100 %. Doppeltippen = 100 %.</li>
-    <li><b>Ansicht:</b> Alle = alles in einer Reihe, Seiten = 16 pro Seite („Folgen“ blättert mit), Fokus = eine Spur groß.</li>
+    <li><b>Ansicht:</b> Alle = alles in einer Reihe, Seiten = 16 pro Seite („Folgen“ blättert mit), Fokus = eine Spur groß, Live = Mute-Pads, Stutter und Fader zum Spielen.</li>
+    <li><b>Stutter</b> (Ansicht Live): Pad halten = der Beat bleibt an der Stelle hängen und wiederholt 1/4, 1/8, 1/16, 1/32 oder eine Triole. Im Hintergrund läuft der Takt weiter: beim Loslassen geht es genau da weiter, wo der Beat ohne Stutter wäre. Ein anderes Pad antippen wechselt die Länge. Mute-Pads und Fader gehen gleichzeitig.</li>
     <li><b>Ratchets (Step teilen):</b> einen Step 2×, 3× oder 4× schnell hintereinander antippen = er spielt 2 Schläge (32tel), 3 (Triole) oder 4 (64tel) in seiner Zeit. Trennstriche im Feld zeigen die Teilung. Einmal tippen (mit Pause) schaltet wie gewohnt aus.</li>
     <li><b>„Teilen“-Knopf</b> (Alternative): solange er an ist, schaltet jeder Tipp auf einen Step 1 → 2 → 3 → 4 → 1 Schläge weiter.</li>
     <li><b>Leeren:</b> zweimal tippen, leert nur das aktuelle Pattern.</li>
@@ -206,7 +214,7 @@ if (!state) {   // Umzug aus der alten Version: aktueller Beat (bzw. Prototyp-Be
   if (src.pattern) state.slots[0] = { pattern: src.pattern.map(pad64), len: src.len || 16, mem: src.mem || src.len || 16 };
 }
 const S = () => state.slots[state.cur];   // aktuelles Pattern
-const BUILD = '14.12.26 · Ratchets + Neu-laden-Knopf';   // bei jedem Upload anpassen
+const BUILD = '14.12.26 · Live-Ansicht + Stutter';   // bei jedem Upload anpassen
 // rat[track][step] = Schläge pro Step (1 = normal, 2/3/4 = Ratchet). Ältere Speicherstände bekommen überall 1.
 state.slots.forEach(sl => { if (!sl.rat) sl.rat = Array.from({ length: TRACKS }, () => Array(MAX).fill(1)); });
 if (state.split == null) state.split = false;
@@ -235,8 +243,28 @@ function layout() {   // welche Steps sind wo zu sehen?
   return { rows, cols, place: (t, s) => t === state.focus ? [Math.floor(s / 16), s % 16] : null };
 }
 
+const STUT = [['1/4', 4], ['1/8', 2], ['1/16', 1], ['1/8T', 4 / 3], ['1/16T', 2 / 3], ['1/32', 0.5]];   // Name, Länge in 16tel-Steps
+function buildLive() {
+  grid.style.gridTemplateColumns = 'minmax(0, 1fr) minmax(0, 1.5fr) 46px';
+  grid.style.gridTemplateRows = 'minmax(0, 1fr)';
+  const mp = document.createElement('div'); mp.className = 'pane';
+  mp.style.gridTemplate = 'repeat(2, minmax(0, 1fr)) / repeat(3, minmax(0, 1fr))';
+  for (let t = 0; t < TRACKS; t++) {
+    const n = document.createElement('div');
+    n.className = 'name'; n.textContent = t + 1; n.style.setProperty('--c', COLORS[t]);
+    names.push(n); mp.appendChild(n); cells[t] = [];
+  }
+  const sp = document.createElement('div'); sp.className = 'pane';
+  sp.style.gridTemplate = 'repeat(2, minmax(0, 1fr)) / repeat(3, minmax(0, 1fr))';
+  sp.innerHTML = STUT.map(([n]) => `<div class="stut ${stutReq === n ? 'on' : ''}" data-div="${n}">${n}<small>${n.endsWith('T') ? 'Triole' : 'Stutter'}</small></div>`).join('');
+  grid.append(mp, sp);
+  fader.style.gridColumn = 3; fader.style.gridRow = 1;
+  grid.appendChild(fader);
+  buildBar(); paint();
+}
 function build() {
   grid.innerHTML = ''; names.length = 0; cells = [];
+  if (state.view === 'live') return buildLive();
   const lay = layout();
   grid.style.gridTemplateColumns = `42px repeat(${lay.cols}, minmax(0, 1fr)) 46px`;
   grid.style.gridTemplateRows = `repeat(${lay.rows}, minmax(0, 1fr))`;
@@ -326,6 +354,21 @@ function switchTo(i) {
   $('slots').addEventListener('pointerleave', () => { clearTimeout(hold); idx = -1; });
 }
 
+// ---------- Stutter (Live-Ansicht) ----------
+// Halten = Stutter an. Der Wechsel passiert immer am nächsten Step, das Raster läuft im Hintergrund weiter.
+let stutReq = null, stut = null;
+grid.addEventListener('pointerdown', e => {
+  const p = e.target.closest('.stut'); if (!p) return;
+  stutReq = p.dataset.div; p.dataset.pid = e.pointerId;
+  grid.querySelectorAll('.stut').forEach(x => x.classList.toggle('on', x === p));
+});
+function stutRelease(e) {
+  const p = grid.querySelector(`.stut[data-pid="${e.pointerId}"]`); if (!p) return;
+  delete p.dataset.pid; p.classList.remove('on');
+  if (stutReq === p.dataset.div) stutReq = null;
+}
+addEventListener('pointerup', stutRelease); addEventListener('pointercancel', stutRelease);
+
 // ---------- Länge ändern ----------
 // Länger: die bisherigen Steps werden wiederholt (8 → 16 = 2× dasselbe). Kürzer: hinten abschneiden.
 // Die Zählung läuft global weiter (abs), deshalb bleibt die 1 immer auf dem Taktanfang.
@@ -357,6 +400,7 @@ $('lenDown').onclick = () => setLen(S().len / 2);
 // Zwei Finger auseinander = doppelt so lang, zusammen = halb so lang (live, ohne Stopp)
 const touches = new Map(); let pinch = null;
 grid.addEventListener('pointerdown', e => {
+  if (state.view === 'live') return;   // in Live sind mehrere Finger gleichzeitig normal (Mute + Stutter), kein Pinch
   touches.set(e.pointerId, e.clientX);
   if (touches.size === 2) {
     if (g) { clearTimeout(g.timer); if (g.mode === 'paint' || g.mode === 'vel') endGesture(true); g = null; }
@@ -688,6 +732,12 @@ function scheduler() {
       setTimeout(build, Math.max(0, nextTime - now));
     }
     const s = (abs - offset) % S().len;
+    // Stutter an/aus/wechseln, immer genau an dieser Step-Grenze
+    if (stutReq !== (stut && stut.div)) stut = stutReq ? makeStutter(stutReq, nextTime, s) : null;
+    if (stut) {   // Stutter: Raster zählt weiter, aber statt der normalen Noten kommt die Schleife
+      emitStutter(nextTime, nextTime + stepMs(), now);
+      nextTime += stepMs(); abs++; continue;
+    }
     // Swing: jede zweite 16tel wird nach hinten geschoben. 50 % = gerade, 66 % ≈ Triolen-Shuffle, 75 % = Maximum
     const at = nextTime + (s % 2 ? (state.swing / 50 - 1) * stepMs() : 0);
     for (let t = 0; t < TRACKS; t++) {
@@ -699,6 +749,29 @@ function scheduler() {
     setTimeout(() => showStep(s), Math.max(0, at - now));
     nextTime += stepMs();
     abs++;
+  }
+}
+// Stutter-Schleife: nimmt das Stück ab dem aktuellen Step (Länge seg) und wiederholt es endlos
+function makeStutter(div, T0, s0) {
+  const segSteps = STUT.find(x => x[0] === div)[1], st = stepMs(), seg = segSteps * st, ev = [];
+  for (let k = 0; k < Math.ceil(segSteps); k++) {
+    const step = (s0 + k) % S().len;
+    for (let t = 0; t < TRACKS; t++) {
+      const v = S().pattern[t][step]; if (!v) continue;
+      const r = S().rat[t][step] || 1;
+      for (let j = 0; j < r; j++) { const time = k * st + j * st / r; if (time < seg - 0.5) ev.push({ time, t, v, gate: Math.min(GATE_MS, st / r * 0.7, seg * 0.7) }); }
+    }
+  }
+  ev.sort((a, b) => a.time - b.time);
+  return { div, T0, seg, ev, rep: 0, idx: 0, s0 };
+}
+function emitStutter(from, to, now) {
+  const u = stut; if (!u.ev.length) return;
+  for (;;) {
+    const e = u.ev[u.idx], tm = u.T0 + u.rep * u.seg + e.time;
+    if (tm >= to) break;
+    if (tm >= from - 0.5 && !state.mute[e.t]) { noteAt(NOTES[e.t], outVel(e.v), tm, e.gate); setTimeout(() => flashName(e.t), Math.max(0, tm - now)); }
+    if (++u.idx === u.ev.length) { u.idx = 0; u.rep++; }
   }
 }
 function showStep(s) {
@@ -730,7 +803,7 @@ $('play').onclick = () => {
 };
 function stopPlay() {
   if (!playing && !timer) return;
-  playing = false; clearInterval(timer); timer = null; showStep(-1);
+  playing = false; clearInterval(timer); timer = null; showStep(-1); stut = null;
   if (queued !== null) { state.cur = queued; queued = null; save(); build(); }
   $('play').classList.remove('on'); $('play').textContent = '▶';
   if (out) out.send([0xB0 | (CHANNEL - 1), 123, 0]);   // All Notes Off, damit nichts hängen bleibt
