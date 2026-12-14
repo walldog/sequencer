@@ -12,7 +12,9 @@
   html, body { margin:0; height:100%; background:var(--bg); color:var(--text);
     font:15px/1.3 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; user-select:none; overflow:hidden; }
   body { display:flex; flex-direction:column; height:100dvh; gap:8px;
-    padding:8px max(8px, env(safe-area-inset-right)) 8px max(8px, env(safe-area-inset-left)); }
+    padding:8px; }
+  /* Pixel 5: Kamera-Loch sitzt im Querformat oben am Rand. Nur die Kopfzeile weicht aus, alles darunter nutzt die volle Breite. */
+  header { padding-left:max(0px, calc(env(safe-area-inset-left) - 8px)); padding-right:max(0px, calc(env(safe-area-inset-right) - 8px)); }
 
   /* Kopfleiste */
   header { display:flex; gap:6px; align-items:center; flex-wrap:wrap; flex:none; }
@@ -104,7 +106,7 @@
     align-items:center; justify-content:center; font-size:22px; font-weight:800; touch-action:none; }
   .stut small { font-size:11px; font-weight:600; color:var(--dim); }
   .stut.on { background:var(--accent); border-color:var(--accent); color:#fff; } .stut.on small { color:#fff; }
-  #split.sel { background:#fff; color:#111; border-color:#fff; }
+  #split { display:none; } #split.sel { display:block; background:#fff; color:#111; border-color:#fff; }
 
   /* Hochformat-Hinweis */
   #rotate { display:none; }
@@ -142,7 +144,7 @@
   <div class="grp" id="pages"></div>
   <div class="grp" id="focusSel"></div>
   <div class="spacer"></div>
-  <button id="split" aria-label="Ratchet mode">Ratchet</button>
+  <button id="split" aria-label="Ratchet mode on, tap to turn off">Ratchet mode ✕</button>
   <button id="clear">Clear</button>
 </div>
 <div id="grid"></div>
@@ -161,12 +163,14 @@
   <h2>Stutter settings</h2>
   <div class="row"><span>Stutter repeats</span><span class="grp opt" id="optStart"><button data-o="vor">what comes next</button><button data-o="zurueck">what just played</button></span></div>
   <div class="row"><span>On release</span><span class="grp opt" id="optRel"><button data-o="sofort">stop instantly</button><button data-o="step">finish the step</button></span></div>
+  <h2>Advanced settings</h2>
+  <div class="row"><span>Ratchet mode</span><span class="grp opt" id="optSplit"><button data-o="off">off (multi-tap)</button><button data-o="on">on (each tap cycles 1→2→3→4)</button></span></div>
   <h2>Good to know</h2>
   <ul>
     <li><b>Step:</b> tap = on/off. Swipe sideways = set several steps the same way.</li>
     <li><b>Velocity:</b> hold a step or drag it up/down. Move sideways while doing so = drag the neighbouring steps of that track along (e.g. a hi-hat curve).</li>
     <li><b>Ratchets:</b> tap a step 2, 3 or 4 times quickly = it plays 2 hits (32nds), 3 (triplet) or 4 (64ths) within its time. Dividers in the cell show the split. A single tap (after a pause) turns it off as usual.</li>
-    <li><b>Ratchet button</b> (alternative): while it is on, every tap on a step cycles 1 → 2 → 3 → 4 → 1 hits.</li>
+    <li><b>Ratchet mode</b> (Advanced settings): while it is on, every tap on a step cycles 1 → 2 → 3 → 4 → 1 hits. A white “Ratchet mode ✕” button appears in the second row; tap it to turn the mode off.</li>
     <li><b>Track number:</b> tap = mute, hold = preview the drum. In Focus view: swipe up/down = switch track.</li>
     <li><b>Length:</b> two fingers apart = twice as long, together = half as long (also while playing). Or − / +.</li>
     <li><b>Hold “Length +”:</b> extend and repeat the current beat. A short tap instead brings back an earlier longer pattern.</li>
@@ -222,7 +226,7 @@ if (!state) {   // Umzug aus der alten Version: aktueller Beat (bzw. Prototyp-Be
   if (src.pattern) state.slots[0] = { pattern: src.pattern.map(pad64), len: src.len || 16, mem: src.mem || src.len || 16 };
 }
 const S = () => state.slots[state.cur];   // aktuelles Pattern
-const BUILD = '14.12.26 · English UI, stutter slide, stutter settings';   // bei jedem Upload anpassen
+const BUILD = '14.12.26 · Ratchet mode in menu, full width at camera';   // bei jedem Upload anpassen
 // rat[track][step] = Schläge pro Step (1 = normal, 2/3/4 = Ratchet). Ältere Speicherstände bekommen überall 1.
 state.slots.forEach(sl => { if (!sl.rat) sl.rat = Array.from({ length: TRACKS }, () => Array(MAX).fill(1)); });
 if (state.split == null) state.split = false;
@@ -643,8 +647,14 @@ function tapStep(t, s) {
   }
   drawCell(t, s);
 }
-$('split').onclick = () => { state.split = !state.split; $('split').classList.toggle('sel', state.split); save(); };
-$('split').classList.toggle('sel', state.split);
+function setSplit(on) {
+  state.split = on; save();
+  $('split').classList.toggle('sel', on);
+  document.querySelectorAll('#optSplit button').forEach(b => b.classList.toggle('sel', (b.dataset.o === 'on') === on));
+}
+$('split').onclick = () => setSplit(false);
+$('optSplit').onclick = e => { const o = e.target.dataset.o; if (o) setSplit(o === 'on'); };
+setSplit(!!state.split);
 
 $('clear').onclick = () => {
   if ($('clear').dataset.sure) {
