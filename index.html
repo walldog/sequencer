@@ -138,7 +138,7 @@
 <div id="velPop"></div>
 
 <div id="menu"><div class="box">
-  <div class="top"><h2>MIDI</h2><button id="menuClose" aria-label="Schließen">✕</button></div>
+  <div class="top"><h2>MIDI</h2><span class="grp"><button id="reload2">⟳ Neu laden</button> <button id="menuClose" aria-label="Schließen">✕</button></span></div>
   <div class="row"><span id="midiState">Handy-Sound (kein MIDI)</span></div>
   <div class="row"><select id="outSel"><option>– kein Ausgang –</option></select><button id="reconnect">Neu verbinden</button></div>
   <ul>
@@ -164,8 +164,10 @@
     <li><b>Leeren:</b> zweimal tippen, leert nur das aktuelle Pattern.</li>
     <li>Tab verlassen oder App wechseln stoppt den Sequencer.</li>
   </ul>
-  <h2>Projekt</h2>
-  <ul><li>Code und Versionen: <a href="https://github.com/walldog/sequencer">github.com/walldog/sequencer</a></li></ul>
+  <h2>Version</h2>
+  <div class="row"><span>Diese Version: <b id="buildOut"></b></span><button id="reload">Neu laden (neueste Version holen)</button></div>
+  <ul><li>Code und Versionen: <a href="https://github.com/walldog/sequencer">github.com/walldog/sequencer</a></li>
+      <li>Nach einem Update dauert es bei GitHub meist 1–3 Minuten, bis die neue Version da ist. Dein Beat bleibt beim Neuladen erhalten.</li></ul>
 </div></div>
 <div id="toast"></div>
 
@@ -204,6 +206,7 @@ if (!state) {   // Umzug aus der alten Version: aktueller Beat (bzw. Prototyp-Be
   if (src.pattern) state.slots[0] = { pattern: src.pattern.map(pad64), len: src.len || 16, mem: src.mem || src.len || 16 };
 }
 const S = () => state.slots[state.cur];   // aktuelles Pattern
+const BUILD = '14.12.26 · Ratchets + Neu-laden-Knopf';   // bei jedem Upload anpassen
 // rat[track][step] = Schläge pro Step (1 = normal, 2/3/4 = Ratchet). Ältere Speicherstände bekommen überall 1.
 state.slots.forEach(sl => { if (!sl.rat) sl.rat = Array.from({ length: TRACKS }, () => Array(MAX).fill(1)); });
 if (state.split == null) state.split = false;
@@ -607,6 +610,10 @@ function pickOutput() {
 function midiStatus(ok, text) { $('help').classList.toggle('ok', ok); $('midiState').classList.toggle('ok', ok); $('midiState').textContent = text; }
 $('outSel').onchange = () => { const o = midi && midi.outputs.get($('outSel').value); if (o) { state.port = o.name; pickOutput(); } };
 $('reconnect').onclick = () => connect(false);
+$('buildOut').textContent = BUILD;
+// Neu laden ohne Cache: neue Adresse mit Zeitstempel, damit der Browser die neueste Version holt
+$('reload').onclick = () => { stopPlay(); save(); location.replace(location.pathname + '?v=' + Date.now()); };
+$('reload2').onclick = $('reload').onclick;
 $('help').onclick = () => { $('menu').classList.add('open'); if (!midi) connect(true); };
 $('menuClose').onclick = () => $('menu').classList.remove('open');
 $('menu').addEventListener('pointerdown', e => { if (e.target.id === 'menu') $('menu').classList.remove('open'); });
