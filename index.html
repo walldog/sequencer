@@ -241,7 +241,7 @@ if (!state) {   // Umzug aus der alten Version: aktueller Beat (bzw. Prototyp-Be
   if (src.pattern) state.slots[0] = { pattern: src.pattern.map(pad64), len: src.len || 16, mem: src.mem || src.len || 16 };
 }
 const S = () => state.slots[state.cur];   // aktuelles Pattern
-const BUILD = '14.12.26 · Channels 1–6, pitch per step, master pitch, velocity up to 500 %';   // bei jedem Upload anpassen
+const BUILD = '14.12.26 · Deleting a step resets its pitch';   // bei jedem Upload anpassen
 // rat[track][step] = Schläge pro Step (1 = normal, 2/3/4 = Ratchet). Ältere Speicherstände bekommen überall 1.
 state.slots.forEach(sl => {
   if (!sl.rat) sl.rat = Array.from({ length: TRACKS }, () => Array(MAX).fill(1));
@@ -662,7 +662,8 @@ addEventListener('pointercancel', e => fDrag.delete(e.pointerId));
 // Velocity, die wirklich gesendet wird: Original × Master, mindestens 1, höchstens 127
 const outVel = v => Math.max(1, Math.min(127, Math.round(v * state.master / 100)));
 
-function setStep(t, s, v) { S().pattern[t][s] = v; drawCell(t, s); }
+// Step ausschalten = auch Pitch zurück auf 0 (gelöscht ist gelöscht)
+function setStep(t, s, v) { S().pattern[t][s] = v; if (!v) S().pitch[t][s] = 0; drawCell(t, s); }
 function drawMute(t) {
   names[t].classList.toggle('muted', state.mute[t]);
   cells[t].forEach(c => c && c.classList.toggle('mute', state.mute[t]));
@@ -691,14 +692,16 @@ function tapStep(t, s) {
     drawCell(t, s); return;
   }
   const again = stepTap.t === t && stepTap.s === s && now - stepTap.time < 350;
-  stepTap = { t, s, time: now, n: again ? stepTap.n + 1 : 1 };
+  stepTap = { t, s, time: now, n: again ? stepTap.n + 1 : 1, vel: stepTap.vel, pitch: stepTap.pitch };
   if (again) {   // 2., 3., 4. Tipp: Step bleibt an, Schläge = Anzahl Tipps (5. Tipp wieder 1)
-    if (!P.pattern[t][s]) P.pattern[t][s] = stepTap.vel || DEFAULT_VEL;
+    if (!P.pattern[t][s]) { P.pattern[t][s] = stepTap.vel || DEFAULT_VEL; P.pitch[t][s] = stepTap.pitch || 0; }   // Ratchet-Tipp: alter Pitch zurück
     P.rat[t][s] = stepTap.n > 4 ? 1 : stepTap.n;
   } else {
-    stepTap.vel = P.pattern[t][s] || DEFAULT_VEL;   // falls der 1. Tipp ausschaltet, beim 2. die alte Velocity zurück
+    stepTap.vel = P.pattern[t][s] || DEFAULT_VEL;   // falls der 1. Tipp ausschaltet, beim 2. die alte Velocity und den Pitch zurück
+    stepTap.pitch = P.pitch[t][s];
     P.pattern[t][s] = P.pattern[t][s] ? 0 : DEFAULT_VEL;
     if (P.pattern[t][s]) P.rat[t][s] = 1;
+    P.pitch[t][s] = 0;   // aus = Pitch weg; neu an = Pitch 0
   }
   drawCell(t, s);
 }
