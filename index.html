@@ -65,7 +65,7 @@
   #focusSel button { width:34px; padding:0; border-left:4px solid var(--c); }
 
   /* Raster */
-  #grid { flex:1; display:grid; grid-template-columns:42px repeat(16, minmax(0, 1fr)) 46px; grid-template-rows:repeat(6, minmax(0, 1fr));
+  #grid { flex:1; display:grid; grid-template-columns:42px repeat(16, minmax(0, 1fr)) 46px 46px; grid-template-rows:repeat(6, minmax(0, 1fr));
     gap:4px; touch-action:none; }
   /* Spurfarbe kommt pro Zeile als --c */
   .name { display:flex; align-items:center; justify-content:center; font-weight:800; color:var(--c);
@@ -79,11 +79,11 @@
   .cell.on { background:linear-gradient(to top, var(--c) var(--v, 79%), color-mix(in srgb, var(--c) 30%, #1a1a1a) var(--v, 79%)); }
   .cell.mute { opacity:.3; }
   /* Master-Velocity-Fader: rechts über alle 6 Spuren. 0–200 %, Mitte = 100 % = Original */
-  #fader { margin-left:4px; position:relative; background:var(--panel);
+  #fader, .fader2 { margin-left:4px; position:relative; background:var(--panel);
     border-radius:8px; overflow:hidden; touch-action:none; }
-  #fader .fill { position:absolute; left:0; right:0; bottom:0; background:linear-gradient(#ffffffcc, #ffffff55); }
-  #fader .mid { position:absolute; left:0; right:0; top:50%; border-top:2px dashed #ffffff66; }
-  #fader .val { position:absolute; left:0; right:0; top:4px; text-align:center; font-size:12px; font-weight:800;
+  #fader .fill, .fader2 .fill { position:absolute; left:0; right:0; bottom:0; background:linear-gradient(#ffffffcc, #ffffff55); }
+  #fader .mid, .fader2 .mid { position:absolute; left:0; right:0; top:50%; border-top:2px dashed #ffffff66; }
+  #fader .val, .fader2 .val { position:absolute; left:0; right:0; top:4px; text-align:center; font-size:12px; font-weight:800;
     color:var(--text); text-shadow:0 0 4px #000, 0 0 2px #000; }                         /* gemutete Spur: blass, bleibt aber bearbeitbar */
   .cell.edit { outline:2px solid #fff; outline-offset:1px; }
   #velPop { position:fixed; z-index:4; pointer-events:none; display:none; transform:translate(-50%, -100%);
@@ -99,6 +99,14 @@
   .pane { display:grid; gap:6px; min-height:0; }
   .pane .name { font-size:22px; border-left-width:6px; border-radius:10px; }
   .cell.mini { pointer-events:none; border-radius:3px; }
+  /* Pitch: kleine Zahl im Feld (nur wenn ≠ 0) */
+  .cell[data-p]::before { content:attr(data-p); position:absolute; left:2px; top:1px; font-size:10px; font-weight:800; color:#fff;
+    text-shadow:0 0 2px #000; pointer-events:none; z-index:1; }
+  .cell { position:relative; }
+  .cell.mini[data-p]::before { display:none; }
+  /* zweiter Fader (Pitch) */
+  .fader2 .fill { background:linear-gradient(#7fd4ffcc, #7fd4ff55) !important; }
+  #editBtn.pitch { background:#7fd4ff; color:#111; border-color:#7fd4ff; }
   .cell.mini.gap { margin-left:2px; }
   .cell.shadow { box-shadow:inset 0 0 0 2px #ffffff55; }   /* Hintergrund-Takt während Stutter */
   .opt { display:flex; gap:4px; } .opt button.sel { background:#fff; color:#111; border-color:#fff; }
@@ -145,6 +153,7 @@
   <div class="grp" id="focusSel"></div>
   <div class="spacer"></div>
   <button id="split" aria-label="Ratchet mode on, tap to turn off">Ratchet mode ✕</button>
+  <button id="editBtn" aria-label="Edit velocity or pitch">Edit: Vel</button>
   <button id="clear">Clear</button>
 </div>
 <div id="grid"></div>
@@ -154,8 +163,12 @@
   <div class="top"><h2>MIDI</h2><span class="grp"><button id="reload2">⟳ Reload</button> <button id="menuClose" aria-label="Close">✕</button></span></div>
   <div class="row"><span id="midiState">Phone sound (no MIDI)</span></div>
   <div class="row"><select id="outSel"><option>– no output –</option></select><button id="reconnect">Reconnect</button></div>
+  <div class="row"><span>MIDI mode</span><span class="grp opt" id="optMidi"><button data-o="indiv">channels 1–6 (pitch works)</button><button data-o="global">global ch. 10 (no pitch)</button></span></div>
+  <div class="row" id="chanRow"><span>Channel per drum</span></div>
   <ul>
-    <li>Channel 10, notes 60, 62, 64, 65, 67, 69 = drums 1–6 of the Nord Drum 3P.</li>
+    <li><b>Channels 1–6</b> (default): each drum gets its own MIDI channel, note 60 = original pitch, every semitone up/down changes the pitch. Needed for pitch. On the 3P every drum channel must be set to its MIDI channel (MIDI menu, “Ch”).</li>
+    <li><b>Global channel 10</b>: notes 60, 62, 64, 65, 67, 69 = drums 1–6, no pitch.</li>
+    <li>The <a href="test.html">test page</a> lets you check every drum on every channel.</li>
     <li>Without an interface the sequencer plays built-in sounds on the phone (kick, snare, hi-hat, tom, clap, ride). Tap anywhere once to enable sound.</li>
     <li>Dot on the ? button: <b>green</b> = MIDI interface connected, <b>yellow</b> = phone sound.</li>
     <li><a href="test.html">Test page</a>: MIDI pads and timing test for troubleshooting.</li>
@@ -177,7 +190,9 @@
     <li>Shortening deletes nothing, and the 1 always stays on the beat when the length changes.</li>
     <li><b>Patterns 1–8:</b> tap = switch (while playing: at the end of the loop, the button blinks until then). Hold = copy the current pattern there and switch. Dot = slot in use.</li>
     <li><b>Copy by holding</b> also works on the page buttons (current page → other page, all tracks) and on the track buttons in Focus (current track → other track).</li>
-    <li><b>Master fader</b> on the right: all velocities louder/softer together, middle = 100 %. Double tap = 100 %.</li>
+    <li><b>Master velocity fader</b> (white, right): 0–500 %, middle line = 100 % (original). Above 100 % quiet hits get pumped up, loud ones stop at 127. Double tap = 100 %.</li>
+    <li><b>Master pitch fader</b> (blue, far right): all drums up/down by up to 24 semitones, middle = 0. Double tap = 0. Needs MIDI mode “channels 1–6”.</li>
+    <li><b>Edit: Vel / Pitch</b> (second row): switches what holding/dragging a step changes. In Pitch mode drag up/down = semitones (−24…+24), sideways = drag neighbouring steps along. Small numbers in the cells show the pitch.</li>
     <li><b>View:</b> All = everything in one row, Pages = 16 per page (“Follow” turns the pages), Focus = one track large, Live = mute pads, stutter and fader for playing.</li>
     <li><b>Stutter</b> (Live view): hold a pad = the beat gets stuck and repeats 1/4, 1/8, 1/16, 1/32 or a triplet. Slide your finger to another pad to change the length. The bar keeps running in the background: on release the beat continues exactly where it would be without the stutter.</li>
     <li><b>Mini timeline</b> at the top of Live: white frame = what is playing, faint frame = where the bar runs on in the background (only visible during stutter).</li>
@@ -226,9 +241,16 @@ if (!state) {   // Umzug aus der alten Version: aktueller Beat (bzw. Prototyp-Be
   if (src.pattern) state.slots[0] = { pattern: src.pattern.map(pad64), len: src.len || 16, mem: src.mem || src.len || 16 };
 }
 const S = () => state.slots[state.cur];   // aktuelles Pattern
-const BUILD = '14.12.26 · Ratchet mode in menu, full width at camera';   // bei jedem Upload anpassen
+const BUILD = '14.12.26 · Channels 1–6, pitch per step, master pitch, velocity up to 500 %';   // bei jedem Upload anpassen
 // rat[track][step] = Schläge pro Step (1 = normal, 2/3/4 = Ratchet). Ältere Speicherstände bekommen überall 1.
-state.slots.forEach(sl => { if (!sl.rat) sl.rat = Array.from({ length: TRACKS }, () => Array(MAX).fill(1)); });
+state.slots.forEach(sl => {
+  if (!sl.rat) sl.rat = Array.from({ length: TRACKS }, () => Array(MAX).fill(1));
+  if (!sl.pitch) sl.pitch = Array.from({ length: TRACKS }, () => Array(MAX).fill(0));   // Halbtöne pro Step (−24…+24)
+});
+if (!state.midiMode) state.midiMode = 'indiv';   // 'indiv' = Kanal 1–6 pro Drum (Pitch geht), 'global' = Kanal 10
+if (!state.chans) state.chans = [1, 2, 3, 4, 5, 6];
+if (state.mpitch == null) state.mpitch = 0;      // Master-Pitch in Halbtönen
+if (!state.edit) state.edit = 'vel';
 if (state.split == null) state.split = false;
 
 const $ = id => document.getElementById(id);
@@ -240,6 +262,9 @@ let cells = [];   // cells[t][s] = Element oder null (nicht sichtbar)
 const fader = document.createElement('div');
 fader.id = 'fader';
 fader.innerHTML = '<div class="fill"></div><div class="mid"></div><div class="val"></div>';
+const faderP = document.createElement('div');   // Master-Pitch
+faderP.className = 'fader2';
+faderP.innerHTML = '<div class="fill"></div><div class="mid"></div><div class="val"></div>';
 
 function layout() {   // welche Steps sind wo zu sehen?
   const L = S().len;
@@ -259,7 +284,7 @@ const STUT = [['1/4', 4], ['1/8', 2], ['1/16', 1], ['1/8T', 4 / 3], ['1/16T', 2 
 function buildLive() {
   // oben Mini-Timeline (alle Steps, nur Anzeige), darunter Mute-Pads, unten Stutter-Pads, rechts Fader
   const L = S().len;
-  grid.style.gridTemplateColumns = 'minmax(0, 1fr) 46px';
+  grid.style.gridTemplateColumns = 'minmax(0, 1fr) 46px 46px';
   grid.style.gridTemplateRows = 'minmax(0, 1.25fr) minmax(0, 0.85fr) minmax(0, 1fr)';
   const tl = document.createElement('div'); tl.className = 'pane';
   tl.style.gap = '2px'; tl.style.gridTemplate = `repeat(${TRACKS}, minmax(0, 1fr)) / repeat(${L}, minmax(0, 1fr))`;
@@ -282,14 +307,15 @@ function buildLive() {
   tl.style.gridRow = 1; mp.style.gridRow = 2; sp.style.gridRow = 3;
   grid.append(tl, mp, sp);
   fader.style.gridColumn = 2; fader.style.gridRow = '1 / span 3';
-  grid.appendChild(fader);
+  faderP.style.gridColumn = 3; faderP.style.gridRow = '1 / span 3';
+  grid.append(fader, faderP);
   buildBar(); paint();
 }
 function build() {
   grid.innerHTML = ''; names.length = 0; cells = [];
   if (state.view === 'live') return buildLive();
   const lay = layout();
-  grid.style.gridTemplateColumns = `42px repeat(${lay.cols}, minmax(0, 1fr)) 46px`;
+  grid.style.gridTemplateColumns = `42px repeat(${lay.cols}, minmax(0, 1fr)) 46px 46px`;
   grid.style.gridTemplateRows = `repeat(${lay.rows}, minmax(0, 1fr))`;
   for (let t = 0; t < TRACKS; t++) {
     const n = document.createElement('div');
@@ -309,7 +335,8 @@ function build() {
     }
   }
   fader.style.gridColumn = lay.cols + 2; fader.style.gridRow = `1 / span ${lay.rows}`;
-  grid.appendChild(fader);
+  faderP.style.gridColumn = lay.cols + 3; faderP.style.gridRow = `1 / span ${lay.rows}`;
+  grid.append(fader, faderP);
   buildBar(); paint();
   if (shown >= 0) { const s = shown; shown = -1; showStep(s); }
 }
@@ -331,6 +358,16 @@ function buildBar() {
   $('focusSel').innerHTML = state.view === 'fokus'
     ? COLORS.map((c, t) => `<button data-f="${t}" style="--c:${c}" class="${t === state.focus ? 'sel' : ''}">${t + 1}</button>`).join('') : '';
 }
+// MIDI-Modus und Kanal pro Drum im Menü
+function drawMidiOpts() {
+  document.querySelectorAll('#optMidi button').forEach(b => b.classList.toggle('sel', b.dataset.o === state.midiMode));
+  $('chanRow').innerHTML = '<span>Channel per drum</span>' + state.chans.map((c, t) =>
+    `<label style="color:${COLORS[t]};font-weight:700">${t + 1}<select data-ch="${t}">${[...Array(16).keys()].map(i => `<option ${i + 1 === c ? 'selected' : ''}>${i + 1}</option>`).join('')}</select></label>`).join('');
+  $('chanRow').style.opacity = state.midiMode === 'indiv' ? 1 : .4;
+  drawFader();
+}
+$('optMidi').onclick = e => { const o = e.target.dataset.o; if (o) { allNotesOff(); state.midiMode = o; save(); drawMidiOpts(); } };
+$('chanRow').onchange = e => { const t = e.target.dataset.ch; if (t != null) { allNotesOff(); state.chans[+t] = +e.target.value; save(); } };
 // Stutter-Einstellungen im Menü
 function drawOpts() {
   document.querySelectorAll('#optStart button').forEach(b => b.classList.toggle('sel', b.dataset.o === (state.stutMode || 'vor')));
@@ -355,13 +392,13 @@ $('pages').addEventListener('click', e => { if (e.target.id === 'follow') { stat
 // Seiten: halten = aktuelle Seite (alle Spuren) auf diese Seite kopieren
 holdButtons($('pages'), 'data-p', p => { state.page = p; state.follow = false; save(); build(); }, p => {
   if (p === state.page) return;
-  for (const row of [...S().pattern, ...S().rat]) for (let i = 0; i < 16; i++) row[p * 16 + i] = row[state.page * 16 + i];
+  for (const row of [...S().pattern, ...S().rat, ...S().pitch]) for (let i = 0; i < 16; i++) row[p * 16 + i] = row[state.page * 16 + i];
   toast(`Page ${state.page + 1} → ${p + 1} copied`); state.page = p; state.follow = false; save(); build();
 });
 // Fokus: halten = aktuelle Spur (alle Steps inkl. Velocity) auf diese Spur kopieren
 holdButtons($('focusSel'), 'data-f', f => { state.focus = f; save(); build(); }, f => {
   if (f === state.focus) return;
-  S().pattern[f] = S().pattern[state.focus].slice(); S().rat[f] = S().rat[state.focus].slice();
+  S().pattern[f] = S().pattern[state.focus].slice(); S().rat[f] = S().rat[state.focus].slice(); S().pitch[f] = S().pitch[state.focus].slice();
   toast(`Track ${state.focus + 1} → ${f + 1} copied`); state.focus = f; save(); build();
 });
 
@@ -387,7 +424,7 @@ function switchTo(i) {
 
 // ---------- Stutter (Live-Ansicht) ----------
 // Halten = Stutter an. Der Wechsel passiert immer am nächsten Step, das Raster läuft im Hintergrund weiter.
-let stutReq = null, stuts = [];   // stuts = laufende Stutter-Schleifen (beim Wechseln kurz zwei)
+let stutReq = null, stuts = [], stutAnchor = null;   // stutAnchor = Step, an dem der Stutter beim ersten Drücken hängen blieb   // stuts = laufende Stutter-Schleifen (beim Wechseln kurz zwei)
 const STUT_LA = 50;   // Stutter nur 50 ms vorausplanen, damit er beim Loslassen sofort aufhört
 const curStut = () => stuts.find(u => u.endAt == null);
 grid.addEventListener('pointerdown', e => {
@@ -426,7 +463,7 @@ function setLen(L, repeat) {
   L = Math.max(LENS[0], Math.min(MAX, L));
   if (L === S().len) return;
   if (L > S().len) {
-    for (const row of [...S().pattern, ...S().rat])
+    for (const row of [...S().pattern, ...S().rat, ...S().pitch])
       for (let i = S().len; i < L; i++) if (repeat || i >= S().mem) row[i] = row[i % S().len];
     S().mem = repeat ? L : Math.max(S().mem, L);
   } else S().mem = Math.max(S().mem, S().len);
@@ -467,9 +504,14 @@ addEventListener('pointermove', e => {
 addEventListener('pointerdown', () => { if (!out) audio(); }, { once: true });
 
 // Master-Fader
+const velToPos = v => v <= 100 ? v / 2 : 50 + (v - 100) / 8;          // % Höhe
+const posToVel = p => p <= 50 ? p * 2 : 100 + (p - 50) * 8;
 function drawFader() {
-  fader.querySelector('.fill').style.height = (state.master / 2) + '%';
+  fader.querySelector('.fill').style.height = velToPos(state.master) + '%';
   fader.querySelector('.val').textContent = state.master + '%';
+  faderP.querySelector('.fill').style.height = (50 + state.mpitch / 24 * 50) + '%';
+  faderP.querySelector('.val').textContent = (state.mpitch > 0 ? '+' : '') + state.mpitch;
+  faderP.style.opacity = state.midiMode === 'indiv' || !out ? 1 : .35;
 }
 function paint() {
   for (let t = 0; t < TRACKS; t++)
@@ -511,7 +553,7 @@ grid.addEventListener('pointerdown', e => {
     if (nm) {   // Spurnummer: kurz tippen = Mute, halten = vorhören, im Fokus hoch/runter wischen = Spur wechseln
       const t = names.indexOf(nm);
       nameG = { t, y: e.clientY, done: false };
-      nameG.hold = setTimeout(() => { if (!nameG || nameG.done) return; noteAt(NOTES[t], DEFAULT_VEL, performance.now()); flashName(t); nameG.done = true; }, HOLD_MS);
+      nameG.hold = setTimeout(() => { if (!nameG || nameG.done) return; noteAt(t, DEFAULT_VEL, performance.now()); flashName(t); nameG.done = true; }, HOLD_MS);
     }
     return;
   }
@@ -542,12 +584,15 @@ addEventListener('pointermove', e => {
   } else if (g.mode === 'vel') {
     // Hoch/runter = Wert. Nach oben/unten wird die Skala so gestaucht, dass 127 bzw. 1 vor dem Bildschirmrand erreichbar sind
     const dy = e.clientY - g.vy;
-    const v = Math.round(Math.max(1, Math.min(127, dy < 0 ? g.base - dy / g.pxUp : g.base - dy / g.pxDown)));
-    // Links/rechts = Nachbar-Steps derselben Spur mitbearbeiten (nur aktive Steps), z. B. Hi-Hat-Verläufe
+    const v = Math.round(Math.max(g.min, Math.min(g.max, dy < 0 ? g.base - dy / g.pxUp : g.base - dy / g.pxDown)));
+    // Links/rechts = Nachbar-Steps derselben Spur mitbearbeiten (nur aktive Steps), z. B. Hi-Hat- oder Pitch-Verläufe
     const col = colAt(e.clientX);
     if (col !== g.col) { g.col = col; }
-    if (col === g.s || S().pattern[g.t][col] > 0) { setStep(g.t, col, v); g.touched.add(col); cells[g.t][col] && cells[g.t][col].classList.add('edit'); }
-    showPop(e.clientX, e.clientY, v);
+    if (col === g.s || S().pattern[g.t][col] > 0) {
+      if (g.pitch) { S().pitch[g.t][col] = v; drawCell(g.t, col); } else setStep(g.t, col, v);
+      g.touched.add(col); cells[g.t][col] && cells[g.t][col].classList.add('edit');
+    }
+    showPop(e.clientX, e.clientY, g.pitch ? (v > 0 ? '+' : '') + v : v);
   }
 });
 
@@ -562,14 +607,18 @@ function colAt(x) {   // Step unter dem Finger: gleiche Spur und gleiche sichtba
 }
 function startVel(x, y) {
   g.mode = 'vel'; g.vy = y; g.col = g.s; g.touched = new Set([g.s]);
-  g.base = S().pattern[g.t][g.s] || DEFAULT_VEL;
+  g.pitch = state.edit === 'pitch';
+  if (!S().pattern[g.t][g.s]) setStep(g.t, g.s, DEFAULT_VEL);   // leerer Step wird beim Halten angeschaltet
+  g.min = g.pitch ? -24 : 1; g.max = g.pitch ? 24 : 127;
+  g.base = g.pitch ? S().pitch[g.t][g.s] : S().pattern[g.t][g.s];
+  const pxMax = g.pitch ? 6 : PX_PER_VEL;   // Pitch: ca. 6 px pro Halbton
   // Platz bis zum Rand (minus Rand) auf den restlichen Wertebereich verteilen, aber nie gröber als nötig
   const room = 12;
-  g.pxUp = Math.min(PX_PER_VEL, Math.max(0.15, (y - room) / Math.max(1, 127 - g.base)));
-  g.pxDown = Math.min(PX_PER_VEL, Math.max(0.15, (innerHeight - room - y) / Math.max(1, g.base - 1)));
-  setStep(g.t, g.s, g.base);
+  g.pxUp = Math.min(pxMax, Math.max(0.15, (y - room) / Math.max(1, g.max - g.base)));
+  g.pxDown = Math.min(pxMax, Math.max(0.15, (innerHeight - room - y) / Math.max(1, g.base - g.min)));
+  drawCell(g.t, g.s);
   cells[g.t][g.s].classList.add('edit');
-  showPop(x, y, g.base);
+  showPop(x, y, g.pitch ? (g.base > 0 ? '+' : '') + g.base : g.base);
   if (navigator.vibrate) navigator.vibrate(10);
 }
 function showPop(x, y, v) {
@@ -583,7 +632,7 @@ function endGesture(cancel) {
   if (g.mode === 'tap' && cancel !== true && !pinch) tapStep(g.t, g.s);
   if (g.mode === 'vel') {
     g.touched.forEach(s => cells[g.t][s] && cells[g.t][s].classList.remove('edit')); pop.style.display = 'none';
-    if (!playing && cancel !== true) noteAt(NOTES[g.t], S().pattern[g.t][g.s], performance.now());   // neue Lautstärke vorhören
+    if (!playing && cancel !== true) noteAt(g.t, S().pattern[g.t][g.s], performance.now(), GATE_MS, S().pitch[g.t][g.s]);   // vorhören
   }
   g = null; save();
 }
@@ -591,21 +640,25 @@ addEventListener('pointerup', endGesture);
 addEventListener('pointercancel', endGesture);
 
 // Fader: hoch/runter ziehen, Position = Wert. Doppeltippen = zurück auf 100 %. Rastet bei 100 % leicht ein.
-let fDrag = false, lastTap = 0;
-function faderAt(y) {
-  const r = fader.getBoundingClientRect();
-  let v = Math.round((1 - (y - r.top) / r.height) * 200);
-  if (Math.abs(v - 100) <= 5) v = 100;
-  state.master = Math.max(0, Math.min(200, v)); drawFader();
+// Beide Fader: Position = Wert, Doppeltippen = Mitte (100 % bzw. 0), rasten in der Mitte leicht ein.
+// Jeder Finger zieht seinen eigenen Fader (Stutter + Fader gleichzeitig geht).
+const fDrag = new Map(); let lastTapV = 0, lastTapP = 0;
+function faderAt(el, y) {
+  const r = el.getBoundingClientRect(), pos = Math.max(0, Math.min(100, (1 - (y - r.top) / r.height) * 100));
+  if (el === fader) { let v = Math.round(posToVel(pos)); if (Math.abs(pos - 50) <= 2.5) v = 100; state.master = Math.max(0, Math.min(500, v)); }
+  else { let p = Math.round((pos - 50) / 50 * 24); state.mpitch = Math.max(-24, Math.min(24, p)); }
+  drawFader();
 }
-fader.addEventListener('pointerdown', e => {
+for (const el of [fader, faderP]) el.addEventListener('pointerdown', e => {
   e.stopPropagation();
-  const now = Date.now();
-  if (now - lastTap < 300) { state.master = 100; drawFader(); save(); lastTap = 0; return; }
-  lastTap = now; fDrag = true; faderAt(e.clientY);
+  const now = Date.now(), isV = el === fader;
+  if (now - (isV ? lastTapV : lastTapP) < 300) { if (isV) { state.master = 100; lastTapV = 0; } else { state.mpitch = 0; lastTapP = 0; } drawFader(); save(); return; }
+  if (isV) lastTapV = now; else lastTapP = now;
+  fDrag.set(e.pointerId, el); faderAt(el, e.clientY);
 });
-addEventListener('pointermove', e => { if (fDrag) faderAt(e.clientY); });
-addEventListener('pointerup', () => { if (fDrag) { fDrag = false; save(); } });
+addEventListener('pointermove', e => { const el = fDrag.get(e.pointerId); if (el) faderAt(el, e.clientY); });
+addEventListener('pointerup', e => { if (fDrag.delete(e.pointerId)) save(); });
+addEventListener('pointercancel', e => fDrag.delete(e.pointerId));
 // Velocity, die wirklich gesendet wird: Original × Master, mindestens 1, höchstens 127
 const outVel = v => Math.max(1, Math.min(127, Math.round(v * state.master / 100)));
 
@@ -621,6 +674,8 @@ function drawCell(t, s) {
   c.style.setProperty('--v', Math.round(v / 127 * 100) + '%');
   const r = S().rat[t][s];
   c.classList.toggle('rat', v > 0 && r > 1); c.style.setProperty('--r', r);
+  const p = S().pitch[t][s];
+  if (v > 0 && p) c.dataset.p = (p > 0 ? '+' : '') + p; else delete c.dataset.p;
 }
 
 // Tippen auf einen Step.
@@ -653,12 +708,15 @@ function setSplit(on) {
   document.querySelectorAll('#optSplit button').forEach(b => b.classList.toggle('sel', (b.dataset.o === 'on') === on));
 }
 $('split').onclick = () => setSplit(false);
+function drawEdit() { const p = state.edit === 'pitch'; $('editBtn').textContent = p ? 'Edit: Pitch' : 'Edit: Vel'; $('editBtn').classList.toggle('pitch', p); }
+$('editBtn').onclick = () => { state.edit = state.edit === 'pitch' ? 'vel' : 'pitch'; save(); drawEdit(); };
+drawEdit();
 $('optSplit').onclick = e => { const o = e.target.dataset.o; if (o) setSplit(o === 'on'); };
 setSplit(!!state.split);
 
 $('clear').onclick = () => {
   if ($('clear').dataset.sure) {
-    S().pattern.forEach(r => r.fill(0)); S().rat.forEach(r => r.fill(1)); S().mem = S().len; paint(); save();
+    S().pattern.forEach(r => r.fill(0)); S().rat.forEach(r => r.fill(1)); S().pitch.forEach(r => r.fill(0)); S().mem = S().len; paint(); save();
     delete $('clear').dataset.sure; $('clear').textContent = 'Clear';
   } else {   // zweimal tippen, damit nichts aus Versehen weg ist
     $('clear').dataset.sure = 1; $('clear').textContent = 'Sure?';
@@ -748,27 +806,38 @@ function tone(t, type, f0, f1, sweep, peak, decay) {
   const g = ac.createGain(); env(g, t, peak, decay);
   o.connect(g); g.connect(ac.master); o.start(t); o.stop(t + decay + 0.05);
 }
-function synth(track, vel, when) {
+function synth(track, vel, when, pitch = 0) {
   if (track < 0) return;
   const a = audio();
   const t = Math.max(a.currentTime, a.currentTime + (when - performance.now()) / 1000);
   const v = Math.pow(vel / 127, 1.3);   // Velocity → Lautstärke
+  const k = Math.pow(2, pitch / 12);    // Pitch → Frequenzfaktor
   switch (track) {
-    case 0: tone(t, 'sine', 150, 45, 0.12, 1.0 * v, 0.45); break;                                   // Kick
-    case 1: tone(t, 'triangle', 220, 160, 0.05, 0.5 * v, 0.12); noise(t, 0.25, 'highpass', 1500, 0.7, 0.6 * v, 0.18); break; // Snare
-    case 2: noise(t, 0.08, 'highpass', 8000, 0.7, 0.35 * v, 0.05); break;                         // Hi-Hat
-    case 3: tone(t, 'sine', 180, 110, 0.2, 0.8 * v, 0.35); break;                                  // Tom
-    case 4: for (const d of [0, 0.011, 0.022]) noise(t + d, 0.15, 'bandpass', 1200, 1.5, 0.55 * v, 0.1); break; // Clap
-    case 5: for (const f of [2093, 2637, 3322, 4186]) tone(t, 'square', f, f, 0.01, 0.04 * v, 0.9);
-            noise(t, 0.9, 'highpass', 6000, 0.5, 0.08 * v, 0.7); break;                            // Ride
+    case 0: tone(t, 'sine', 150 * k, 45 * k, 0.12, 1.0 * v, 0.45); break;                                   // Kick
+    case 1: tone(t, 'triangle', 220 * k, 160 * k, 0.05, 0.5 * v, 0.12); noise(t, 0.25, 'highpass', 1500 * k, 0.7, 0.6 * v, 0.18); break; // Snare
+    case 2: noise(t, 0.08, 'highpass', Math.min(16000, 8000 * k), 0.7, 0.35 * v, 0.05); break;             // Hi-Hat
+    case 3: tone(t, 'sine', 180 * k, 110 * k, 0.2, 0.8 * v, 0.35); break;                                  // Tom
+    case 4: for (const d of [0, 0.011, 0.022]) noise(t + d, 0.15, 'bandpass', 1200 * k, 1.5, 0.55 * v, 0.1); break; // Clap
+    case 5: for (const f of [2093, 2637, 3322, 4186]) tone(t, 'square', f * k, f * k, 0.01, 0.04 * v, 0.9);
+            noise(t, 0.9, 'highpass', Math.min(16000, 6000 * k), 0.5, 0.08 * v, 0.7); break;                // Ride
   }
 }
 
-function noteAt(note, vel, when, gate = GATE_MS) {
-  if (!out) { synth(NOTES.indexOf(note), vel, when); return; }   // kein Interface → eingebaute Sounds
-  const ch = CHANNEL - 1;
+// Eine Drum spielen. pitch = Halbtöne des Steps; der Master-Pitch kommt automatisch dazu.
+// Kanäle 1–6: Note 60 = Originaltonhöhe der Drum, ±Halbtöne. Global (Kanal 10): feste Noten, kein Pitch.
+function noteAt(t, vel, when, gate = GATE_MS, pitch = 0) {
+  const p = pitch + state.mpitch;
+  if (!out) { synth(t, vel, when, p); return; }   // kein Interface → eingebaute Sounds
+  let ch, note;
+  if (state.midiMode === 'global') { ch = CHANNEL - 1; note = NOTES[t]; }
+  else { ch = (state.chans[t] || t + 1) - 1; note = Math.max(0, Math.min(127, 60 + p)); }
   out.send([0x90 | ch, note, vel], when);
   out.send([0x80 | ch, note, 0], when + gate);
+}
+function allNotesOff() {
+  if (!out) return;
+  const chs = new Set([CHANNEL, ...state.chans]);
+  for (const c of chs) out.send([0xB0 | (c - 1), 123, 0]);
 }
 
 // ---------- Abspielen (Look-ahead-Scheduler, in Phase 1 getestet) ----------
@@ -782,7 +851,7 @@ function playStep(s, time, now) {
     const v = S().pattern[t][s];
     if (v && !state.mute[t]) {
       const r = S().rat[t][s] || 1;
-      for (let k = 0; k < r; k++) noteAt(NOTES[t], outVel(v), at + k * stepMs() / r, Math.min(GATE_MS, stepMs() / r * 0.7));
+      for (let k = 0; k < r; k++) noteAt(t, outVel(v), at + k * stepMs() / r, Math.min(GATE_MS, stepMs() / r * 0.7), S().pitch[t][s]);
       setTimeout(() => flashName(t), Math.max(0, at - now));
     }
   }
@@ -807,9 +876,13 @@ function scheduler() {
       let u = curStut();
       if (!u || u.div !== stutReq) {
         if (u) u.endAt = nextTime;
-        const segSteps = STUT.find(x => x[0] === stutReq)[1];
-        const back = state.stutMode === 'zurueck' ? Math.max(1, Math.ceil(segSteps)) : 0;   // „zurück“: das gerade Gespielte wiederholen
-        u = makeStutter(stutReq, nextTime, (s - back + S().len * 8) % S().len); stuts.push(u);
+        // Startpunkt: beim ersten Drücken festgelegt und beim Wischen auf andere Pads beibehalten
+        if (stutAnchor == null) {
+          const segSteps = STUT.find(x => x[0] === stutReq)[1];
+          const back = state.stutMode === 'zurueck' ? Math.max(1, Math.ceil(segSteps)) : 0;   // „zurück“: das gerade Gespielte wiederholen
+          stutAnchor = (s - back + S().len * 8) % S().len;
+        }
+        u = makeStutter(stutReq, nextTime, stutAnchor); stuts.push(u);
       }
       const sp = (u.s0 + Math.floor(((nextTime - u.T0) % u.seg) / stepMs())) % S().len;   // was gerade wirklich klingt
       setTimeout(() => showStep(s, sp), Math.max(0, nextTime - now));
@@ -817,6 +890,7 @@ function scheduler() {
       nextTime += stepMs(); abs++; continue;
     }
     { const u = curStut(); if (u) u.endAt = nextTime; }   // „finish the step“: Stutter endet an dieser Step-Grenze
+    stutAnchor = null;   // kein Stutter mehr gehalten → nächster Druck legt neuen Startpunkt fest
     playStep(s, nextTime, now);
     nextTime += stepMs();
     abs++;
@@ -830,7 +904,7 @@ function makeStutter(div, T0, s0) {
     for (let t = 0; t < TRACKS; t++) {
       const v = S().pattern[t][step]; if (!v) continue;
       const r = S().rat[t][step] || 1;
-      for (let j = 0; j < r; j++) { const time = k * st + j * st / r; if (time < seg - 0.5) ev.push({ time, t, v, gate: Math.min(GATE_MS, st / r * 0.7, seg * 0.7) }); }
+      for (let j = 0; j < r; j++) { const time = k * st + j * st / r; if (time < seg - 0.5) ev.push({ time, t, v, p: S().pitch[t][step], gate: Math.min(GATE_MS, st / r * 0.7, seg * 0.7) }); }
     }
   }
   ev.sort((a, b) => a.time - b.time);
@@ -842,7 +916,7 @@ function emitStutter(u, until, now) {
   for (;;) {
     const e = u.ev[u.idx], tm = u.T0 + u.rep * u.seg + e.time;
     if (tm >= stop) break;
-    if (!state.mute[e.t]) { noteAt(NOTES[e.t], outVel(e.v), Math.max(tm, now), e.gate); setTimeout(() => flashName(e.t), Math.max(0, tm - now)); }
+    if (!state.mute[e.t]) { noteAt(e.t, outVel(e.v), Math.max(tm, now), e.gate, e.p); setTimeout(() => flashName(e.t), Math.max(0, tm - now)); }
     if (++u.idx === u.ev.length) { u.idx = 0; u.rep++; }
   }
 }
@@ -880,15 +954,16 @@ $('play').onclick = () => {
 };
 function stopPlay() {
   if (!playing && !timer) return;
-  playing = false; clearInterval(timer); timer = null; showStep(-1); stuts = []; shownSp = -1; skipped = [];
+  playing = false; clearInterval(timer); timer = null; showStep(-1); stuts = []; shownSp = -1; skipped = []; stutAnchor = null;
   if (queued !== null) { state.cur = queued; queued = null; save(); build(); }
   $('play').classList.remove('on'); $('play').textContent = '▶';
-  if (out) out.send([0xB0 | (CHANNEL - 1), 123, 0]);   // All Notes Off, damit nichts hängen bleibt
+  allNotesOff();   // All Notes Off auf allen benutzten Kanälen, damit nichts hängen bleibt
 }
 // Tab verlassen, App wechseln oder Tab schließen = Stopp (im Hintergrund würde das Timing eh stolpern)
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') stopPlay(); });
 addEventListener('pagehide', stopPlay);
 
+drawMidiOpts();
 build();
 
 // ---------- Bildschirm an + Vollbild quer ----------

@@ -19,7 +19,10 @@ Step-Sequencer als Web-App für das Pixel 5, steuert die Nord Drum 3P per MIDI.
 - `test.html`: Debug-Seite (MIDI-Pads, Timing-Test)
 - `proto.html`: alter Prototyp, inzwischen in `index.html` aufgegangen
 
-MIDI: Kanal 10, Noten 60, 62, 64, 65, 67, 69 = Drum 1–6 (an der 3P bestätigt).
+MIDI (seit 14.12.26): Standard = Kanäle 1–6, je eine Drum, Note 60 = Originaltonhöhe, ±Halbtöne = Pitch.
+Alternativ im ?-Menü: globaler Kanal 10, Noten 60, 62, 64, 65, 67, 69 = Drum 1–6 (kein Pitch).
+Pitch pro Step („Edit: Pitch“), Master-Pitch-Fader (blau, ±24), Master-Velocity-Fader bis 500 %.
+Testseite: Kanal und Note pro Pad einstellbar (Debug).
 
 ## Vor jedem Upload
 `BUILD` in index.html anpassen (wird im ?-Menü angezeigt). Seiten in Pixel-5- und Pixel-8-Größe rendern (quer, quer mit Chrome-Leiste, hoch) und prüfen, dass nichts abgeschnitten ist.

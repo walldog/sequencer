@@ -25,7 +25,11 @@
   .pad { min-width:0; background:var(--panel); border:1px solid var(--line); border-radius:12px; display:flex; flex-direction:column;
     align-items:center; justify-content:center; gap:6px; padding:6px; touch-action:none; }
   .pad.hit { background:var(--accent); border-color:var(--accent); }
-  .pad b { font-size:20px; } .pad input { width:100%; max-width:72px; text-align:center; padding:8px 4px; }
+  .pad b { font-size:20px; } .pad input { width:100%; max-width:72px; text-align:center; padding:6px 4px; }
+  .pad .io { display:flex; gap:6px; }
+  .pad label { display:flex; flex-direction:column; align-items:center; gap:2px; color:var(--dim); font-size:11px; }
+  .pad label input { width:52px; }
+  @media (max-height: 440px) { #log { height:52px; } .pad b { font-size:16px; } .pad { gap:2px; } }
   body { overflow-x:hidden; }
   #log { background:#000; color:#9c9; font:12px/1.4 ui-monospace, monospace; padding:8px; border-radius:8px; height:90px; overflow:auto; white-space:pre-wrap; }
   .steps { display:flex; gap:3px; } .steps span { flex:1; height:6px; background:var(--line); border-radius:2px; } .steps span.on { background:var(--accent); }
@@ -40,7 +44,7 @@
 </div>
 
 <div class="row">
-  <label>Channel <input type="number" id="channel" min="1" max="16" value="10"></label>
+  <label>Mode <select id="mode"><option value="indiv">channels 1–6 (note 60 = original pitch)</option><option value="global">global ch. 10 (notes 60–69)</option></select></label>
   <label>Velocity <input type="number" id="vel" min="1" max="127" value="100"></label>
   <label>BPM <input type="number" id="bpm" min="40" max="240" value="120"></label>
   <button id="play">▶ Timing test</button>
@@ -102,30 +106,37 @@ function pickOutput() {
 function setStatus(text, cls) { const s = $('status'); s.textContent = text; s.className = cls || ''; }
 
 // ---------- Noten senden ----------
-const chan = () => Math.min(16, Math.max(1, +$('channel').value || 10)) - 1;
-function noteAt(note, vel, when) {
+// Debug: jedes Pad hat eigenen Kanal und eigene Note. Modus setzt die Standardwerte.
+function noteAt(ch, note, vel, when) {
   if (!out) return;
-  out.send([0x90 | chan(), note, vel], when);
-  out.send([0x80 | chan(), note, 0], when + GATE_MS);
+  out.send([0x90 | (ch - 1), note, vel], when);
+  out.send([0x80 | (ch - 1), note, 0], when + GATE_MS);
 }
 
 // ---------- Pads ----------
 const padsEl = $('pads');
-const noteInputs = [];
+const noteInputs = [], chInputs = [];
 DEFAULT_NOTES.forEach((n, i) => {
   const pad = document.createElement('div');
   pad.className = 'pad';
-  pad.innerHTML = `<b>${i + 1}</b><input type="number" min="0" max="127" value="${n}">`;
-  const inp = pad.querySelector('input');
-  noteInputs.push(inp);
-  inp.addEventListener('pointerdown', e => e.stopPropagation());
+  pad.innerHTML = `<b>${i + 1}</b><div class="io"><label>ch<input type="number" min="1" max="16"></label><label>note<input type="number" min="0" max="127"></label></div>`;
+  const [chIn, inp] = pad.querySelectorAll('input');
+  chInputs.push(chIn); noteInputs.push(inp);
+  [chIn, inp].forEach(x => x.addEventListener('pointerdown', e => e.stopPropagation()));
   pad.addEventListener('pointerdown', () => {
-    noteAt(+inp.value, +$('vel').value, performance.now());
+    noteAt(+chIn.value, +inp.value, +$('vel').value, performance.now());
     flash(i);
-    log(`Track ${i + 1}: note ${inp.value}, velocity ${$('vel').value}, channel ${chan() + 1}`);
+    log(`Track ${i + 1}: channel ${chIn.value}, note ${inp.value}, velocity ${$('vel').value}`);
   });
   padsEl.appendChild(pad);
 });
+// Modus: Kanäle 1–6 (Note 60 = Original, andere Note = andere Tonhöhe) oder global Kanal 10 (feste Noten)
+function setMode() {
+  const ind = $('mode').value === 'indiv';
+  DEFAULT_NOTES.forEach((n, i) => { chInputs[i].value = ind ? i + 1 : 10; noteInputs[i].value = ind ? 60 : n; });
+  log(ind ? 'Mode: channels 1–6, note 60 each. Change a note to test pitch (61 = one semitone up).' : 'Mode: global channel 10, notes 60–69.');
+}
+$('mode').onchange = setMode; setMode();
 function flash(i) {
   const p = padsEl.children[i]; p.classList.add('hit');
   setTimeout(() => p.classList.remove('hit'), 90);
@@ -150,7 +161,7 @@ function scheduler() {
   lastTick = now;
   while (nextTime < now + LOOKAHEAD_MS) {
     const s = step;
-    PATTERN.forEach(p => { if (p.steps.includes(s)) noteAt(+noteInputs[p.track].value, p.vel(s), nextTime); });
+    PATTERN.forEach(p => { if (p.steps.includes(s)) noteAt(+chInputs[p.track].value, +noteInputs[p.track].value, p.vel(s), nextTime); });
     const delay = Math.max(0, nextTime - now);
     setTimeout(() => showStep(s), delay);
     nextTime += stepMs();
