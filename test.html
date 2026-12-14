@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="de">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
@@ -34,17 +34,17 @@
 <body>
 
 <div class="row">
-  <button class="primary" id="connect">MIDI verbinden</button>
-  <select id="outputs"><option>– kein Ausgang –</option></select>
-  <span id="status">Nicht verbunden</span>
+  <button class="primary" id="connect">Connect MIDI</button>
+  <select id="outputs"><option>– no output –</option></select>
+  <span id="status">Not connected</span>
 </div>
 
 <div class="row">
-  <label>Kanal <input type="number" id="channel" min="1" max="16" value="10"></label>
+  <label>Channel <input type="number" id="channel" min="1" max="16" value="10"></label>
   <label>Velocity <input type="number" id="vel" min="1" max="127" value="100"></label>
   <label>BPM <input type="number" id="bpm" min="40" max="240" value="120"></label>
-  <button id="play">▶ Timing-Test</button>
-  <button id="fs">Vollbild</button>
+  <button id="play">▶ Timing test</button>
+  <button id="fs">Fullscreen</button>
   <a href="./" style="color:#888">← Sequencer</a>
 </div>
 
@@ -74,30 +74,30 @@ let midi = null, out = null;
 // ---------- MIDI verbinden ----------
 $('connect').onclick = async () => {
   if (!navigator.requestMIDIAccess) {
-    setStatus('Dieser Browser kann kein Web MIDI (Chrome nehmen)', 'err'); return;
+    setStatus('This browser has no Web MIDI (use Chrome)', 'err'); return;
   }
   try {
     midi = await navigator.requestMIDIAccess({ sysex: false });
-    midi.onstatechange = e => { log(`Gerät: ${e.port.name} → ${e.port.state}`); fillOutputs(); };
+    midi.onstatechange = e => { log(`Device: ${e.port.name} → ${e.port.state}`); fillOutputs(); };
     fillOutputs();
   } catch (e) {
-    setStatus('Zugriff verweigert: ' + e.message, 'err');
+    setStatus('Access denied: ' + e.message, 'err');
   }
 };
 
 function fillOutputs() {
   const sel = $('outputs');
   const list = [...midi.outputs.values()];
-  sel.innerHTML = list.length ? '' : '<option>– kein Ausgang gefunden –</option>';
+  sel.innerHTML = list.length ? '' : '<option>– no output found –</option>';
   list.forEach(o => sel.add(new Option(o.name, o.id)));
-  log(`Gefundene Ausgänge: ${list.length ? list.map(o => o.name).join(', ') : 'keine'}`);
+  log(`Outputs found: ${list.length ? list.map(o => o.name).join(', ') : 'none'}`);
   pickOutput();
 }
 $('outputs').onchange = pickOutput;
 function pickOutput() {
   out = midi && midi.outputs.get($('outputs').value) || null;
-  if (out) setStatus('Verbunden: ' + out.name, 'ok');
-  else setStatus('Kein MIDI-Ausgang. Interface eingesteckt?', 'err');
+  if (out) setStatus('Connected: ' + out.name, 'ok');
+  else setStatus('No MIDI output. Interface plugged in?', 'err');
 }
 function setStatus(text, cls) { const s = $('status'); s.textContent = text; s.className = cls || ''; }
 
@@ -122,7 +122,7 @@ DEFAULT_NOTES.forEach((n, i) => {
   pad.addEventListener('pointerdown', () => {
     noteAt(+inp.value, +$('vel').value, performance.now());
     flash(i);
-    log(`Spur ${i + 1}: Note ${inp.value}, Velocity ${$('vel').value}, Kanal ${chan() + 1}`);
+    log(`Track ${i + 1}: note ${inp.value}, velocity ${$('vel').value}, channel ${chan() + 1}`);
   });
   padsEl.appendChild(pad);
 });
@@ -162,7 +162,7 @@ function showStep(s) {
 }
 
 $('play').onclick = () => {
-  if (!out) { log('Erst MIDI verbinden.'); }
+  if (!out) { log('Connect MIDI first.'); }
   playing = !playing;
   if (playing) {
     step = 0; lateMax = 0; lastTick = 0;
@@ -170,12 +170,12 @@ $('play').onclick = () => {
     timer = setInterval(scheduler, TICK_MS);
     $('play').textContent = '■ Stop';
     keepAwake();
-    log(`Timing-Test läuft mit ${$('bpm').value} BPM`);
+    log(`Timing test running at ${$('bpm').value} BPM`);
   } else {
     clearInterval(timer);
-    $('play').textContent = '▶ Timing-Test';
+    $('play').textContent = '▶ Timing test';
     showStep(-1);
-    log(`Gestoppt. Größte Scheduler-Verspätung: ${lateMax.toFixed(1)} ms (unter ${LOOKAHEAD_MS} ms = kein Aussetzer)`);
+    log(`Stopped. Max scheduler delay: ${lateMax.toFixed(1)} ms (below ${LOOKAHEAD_MS} ms = no dropouts)`);
   }
 };
 
@@ -183,17 +183,17 @@ $('play').onclick = () => {
 let wakeLock = null;
 async function keepAwake() {
   try { if ('wakeLock' in navigator && !wakeLock) { wakeLock = await navigator.wakeLock.request('screen'); wakeLock.onrelease = () => wakeLock = null; } }
-  catch (e) { log('Wake Lock nicht möglich: ' + e.message); }
+  catch (e) { log('Wake lock not possible: ' + e.message); }
 }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && playing) keepAwake(); });
 $('fs').onclick = async () => {
   try {
     await document.documentElement.requestFullscreen();
     if (screen.orientation && screen.orientation.lock) await screen.orientation.lock('landscape');
-  } catch (e) { log('Vollbild/Querformat: ' + e.message); }
+  } catch (e) { log('Fullscreen/landscape: ' + e.message); }
 };
 
-log('Bereit. 1) Interface einstecken  2) „MIDI verbinden“  3) Pads antippen  4) Timing-Test');
+log('Ready. 1) Plug in interface  2) “Connect MIDI”  3) Tap pads  4) Timing test');
 </script>
 </body>
 </html>

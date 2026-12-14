@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="de">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
@@ -99,7 +99,7 @@
   .cell.mini { pointer-events:none; border-radius:3px; }
   .cell.mini.gap { margin-left:2px; }
   .cell.shadow { box-shadow:inset 0 0 0 2px #ffffff55; }   /* Hintergrund-Takt während Stutter */
-  #stutMode button.sel { background:#fff; color:#111; border-color:#fff; }
+  .opt { display:flex; gap:4px; } .opt button.sel { background:#fff; color:#111; border-color:#fff; }
   .stut { background:var(--panel); border:1px solid var(--line); border-radius:10px; display:flex; flex-direction:column;
     align-items:center; justify-content:center; font-size:22px; font-weight:800; touch-action:none; }
   .stut small { font-size:11px; font-weight:600; color:var(--dim); }
@@ -120,76 +120,77 @@
 <header>
   <button id="play" aria-label="Play/Stop">▶</button>
   <div class="bpm">
-    <button id="bpmDown" aria-label="langsamer">−</button>
+    <button id="bpmDown" aria-label="slower">−</button>
     <output id="bpm">120</output><small>BPM</small>
-    <button id="bpmUp" aria-label="schneller">+</button>
+    <button id="bpmUp" aria-label="faster">+</button>
   </div>
   <div class="bpm">
-    <button id="swDown" aria-label="weniger Swing">−</button>
+    <button id="swDown" aria-label="less swing">−</button>
     <output id="sw">50%</output><small>Swing</small>
-    <button id="swUp" aria-label="mehr Swing">+</button>
+    <button id="swUp" aria-label="more swing">+</button>
   </div>
   <div id="slots"></div>
   <div class="spacer"></div>
-  <button id="help" aria-label="Hilfe und MIDI">?<i></i></button>
-  <button id="fs" aria-label="Vollbild">⛶</button>
+  <button id="help" aria-label="Help and MIDI">?<i></i></button>
+  <button id="fs" aria-label="Fullscreen">⛶</button>
 </header>
 
 <div id="bar">
-  <div class="grp"><small>Länge</small><button id="lenDown">−</button><output id="lenOut">16</output><button id="lenUp">+</button></div>
-  <div class="grp" id="views"><small>Ansicht</small>
-    <button data-v="alle">Alle</button><button data-v="seiten">Seiten</button><button data-v="fokus">Fokus</button><button data-v="live">Live</button></div>
+  <div class="grp"><small>Length</small><button id="lenDown">−</button><output id="lenOut">16</output><button id="lenUp">+</button></div>
+  <div class="grp" id="views"><small>View</small>
+    <button data-v="alle">All</button><button data-v="seiten">Pages</button><button data-v="fokus">Focus</button><button data-v="live">Live</button></div>
   <div class="grp" id="pages"></div>
   <div class="grp" id="focusSel"></div>
-  <div class="grp" id="stutMode"></div>
   <div class="spacer"></div>
-  <button id="split" aria-label="Teilen-Modus">Teilen</button>
-  <button id="clear">Leeren</button>
+  <button id="split" aria-label="Ratchet mode">Ratchet</button>
+  <button id="clear">Clear</button>
 </div>
 <div id="grid"></div>
 <div id="velPop"></div>
 
 <div id="menu"><div class="box">
-  <div class="top"><h2>MIDI</h2><span class="grp"><button id="reload2">⟳ Neu laden</button> <button id="menuClose" aria-label="Schließen">✕</button></span></div>
-  <div class="row"><span id="midiState">Handy-Sound (kein MIDI)</span></div>
-  <div class="row"><select id="outSel"><option>– kein Ausgang –</option></select><button id="reconnect">Neu verbinden</button></div>
+  <div class="top"><h2>MIDI</h2><span class="grp"><button id="reload2">⟳ Reload</button> <button id="menuClose" aria-label="Close">✕</button></span></div>
+  <div class="row"><span id="midiState">Phone sound (no MIDI)</span></div>
+  <div class="row"><select id="outSel"><option>– no output –</option></select><button id="reconnect">Reconnect</button></div>
   <ul>
-    <li>Kanal 10, Noten 60, 62, 64, 65, 67, 69 = Drum 1–6 der Nord Drum 3P.</li>
-    <li>Ohne Interface spielt der Sequencer eingebaute Sounds übers Handy (Kick, Snare, Hi-Hat, Tom, Clap, Ride). Erst einmal irgendwo tippen, dann ist Ton da.</li>
-    <li>Punkt am ?-Knopf: <b>grün</b> = MIDI-Interface verbunden, <b>gelb</b> = Handy-Sound.</li>
-    <li><a href="test.html">Testseite</a>: MIDI-Pads und Timing-Test zum Fehlersuchen.</li>
+    <li>Channel 10, notes 60, 62, 64, 65, 67, 69 = drums 1–6 of the Nord Drum 3P.</li>
+    <li>Without an interface the sequencer plays built-in sounds on the phone (kick, snare, hi-hat, tom, clap, ride). Tap anywhere once to enable sound.</li>
+    <li>Dot on the ? button: <b>green</b> = MIDI interface connected, <b>yellow</b> = phone sound.</li>
+    <li><a href="test.html">Test page</a>: MIDI pads and timing test for troubleshooting.</li>
   </ul>
-  <h2>Gut zu wissen</h2>
+  <h2>Stutter settings</h2>
+  <div class="row"><span>Stutter repeats</span><span class="grp opt" id="optStart"><button data-o="vor">what comes next</button><button data-o="zurueck">what just played</button></span></div>
+  <div class="row"><span>On release</span><span class="grp opt" id="optRel"><button data-o="sofort">stop instantly</button><button data-o="step">finish the step</button></span></div>
+  <h2>Good to know</h2>
   <ul>
-    <li><b>Step:</b> tippen = an/aus. Seitlich wischen = mehrere Steps gleich setzen.</li>
-    <li><b>Velocity:</b> Step halten oder hoch/runter ziehen. Dabei seitlich fahren = Nachbar-Steps der Spur mitziehen (z. B. Hi-Hat-Verlauf).</li>
-    <li><b>Spurnummer:</b> tippen = Mute, halten = Drum vorhören. In der Ansicht Fokus: hoch/runter wischen = Spur wechseln.</li>
-    <li><b>Länge:</b> 2 Finger auseinander = doppelt so lang, zusammen = halb so lang (auch beim Spielen). Oder − / +.</li>
-    <li><b>„Länge +“ halten:</b> verlängern und den aktuellen Beat neu wiederholen. Kurz tippen holt dagegen ein früheres längeres Muster zurück.</li>
-    <li>Kürzen löscht nichts, die 1 bleibt beim Ändern der Länge immer auf dem Takt.</li>
-    <li><b>Patterns 1–8:</b> tippen = wechseln (beim Spielen am Ende des Durchlaufs, der Knopf blinkt bis dahin). Halten = aktuelles Pattern dorthin kopieren und wechseln. Punkt = Platz ist belegt.</li>
-    <li><b>Kopieren per Halten</b> gibt es auch bei den Seiten-Knöpfen (aktuelle Seite → andere Seite, alle Spuren) und bei den Spur-Knöpfen im Fokus (aktuelle Spur → andere Spur).</li>
-    <li><b>Master-Fader</b> rechts: alle Velocities gemeinsam lauter/leiser, Mitte = 100 %. Doppeltippen = 100 %.</li>
-    <li><b>Ansicht:</b> Alle = alles in einer Reihe, Seiten = 16 pro Seite („Folgen“ blättert mit), Fokus = eine Spur groß, Live = Mute-Pads, Stutter und Fader zum Spielen.</li>
-    <li><b>Stutter</b> (Ansicht Live): Pad halten = der Beat bleibt an der Stelle hängen und wiederholt 1/4, 1/8, 1/16, 1/32 oder eine Triole. Im Hintergrund läuft der Takt weiter: beim Loslassen geht es genau da weiter, wo der Beat ohne Stutter wäre. Ein anderes Pad antippen wechselt die Länge. Loslassen beendet den Stutter sofort. Mute-Pads und Fader gehen gleichzeitig.</li>
-    <li><b>Stutter „ab hier“ / „zurück“</b> (zweite Leiste in Live): ab hier = wiederholt das Stück, das gerade kommt; zurück = wiederholt das Stück, das gerade gespielt wurde (wie beim DJ-Beat-Repeat).</li>
-    <li><b>Mini-Timeline</b> oben in Live: weißer Rahmen = was gerade klingt, blasser Rahmen = wo der Takt im Hintergrund weiterläuft (nur beim Stutter sichtbar).</li>
-    <li><b>Ratchets (Step teilen):</b> einen Step 2×, 3× oder 4× schnell hintereinander antippen = er spielt 2 Schläge (32tel), 3 (Triole) oder 4 (64tel) in seiner Zeit. Trennstriche im Feld zeigen die Teilung. Einmal tippen (mit Pause) schaltet wie gewohnt aus.</li>
-    <li><b>„Teilen“-Knopf</b> (Alternative): solange er an ist, schaltet jeder Tipp auf einen Step 1 → 2 → 3 → 4 → 1 Schläge weiter.</li>
-    <li><b>Leeren:</b> zweimal tippen, leert nur das aktuelle Pattern.</li>
-    <li>Tab verlassen oder App wechseln stoppt den Sequencer.</li>
+    <li><b>Step:</b> tap = on/off. Swipe sideways = set several steps the same way.</li>
+    <li><b>Velocity:</b> hold a step or drag it up/down. Move sideways while doing so = drag the neighbouring steps of that track along (e.g. a hi-hat curve).</li>
+    <li><b>Ratchets:</b> tap a step 2, 3 or 4 times quickly = it plays 2 hits (32nds), 3 (triplet) or 4 (64ths) within its time. Dividers in the cell show the split. A single tap (after a pause) turns it off as usual.</li>
+    <li><b>Ratchet button</b> (alternative): while it is on, every tap on a step cycles 1 → 2 → 3 → 4 → 1 hits.</li>
+    <li><b>Track number:</b> tap = mute, hold = preview the drum. In Focus view: swipe up/down = switch track.</li>
+    <li><b>Length:</b> two fingers apart = twice as long, together = half as long (also while playing). Or − / +.</li>
+    <li><b>Hold “Length +”:</b> extend and repeat the current beat. A short tap instead brings back an earlier longer pattern.</li>
+    <li>Shortening deletes nothing, and the 1 always stays on the beat when the length changes.</li>
+    <li><b>Patterns 1–8:</b> tap = switch (while playing: at the end of the loop, the button blinks until then). Hold = copy the current pattern there and switch. Dot = slot in use.</li>
+    <li><b>Copy by holding</b> also works on the page buttons (current page → other page, all tracks) and on the track buttons in Focus (current track → other track).</li>
+    <li><b>Master fader</b> on the right: all velocities louder/softer together, middle = 100 %. Double tap = 100 %.</li>
+    <li><b>View:</b> All = everything in one row, Pages = 16 per page (“Follow” turns the pages), Focus = one track large, Live = mute pads, stutter and fader for playing.</li>
+    <li><b>Stutter</b> (Live view): hold a pad = the beat gets stuck and repeats 1/4, 1/8, 1/16, 1/32 or a triplet. Slide your finger to another pad to change the length. The bar keeps running in the background: on release the beat continues exactly where it would be without the stutter.</li>
+    <li><b>Mini timeline</b> at the top of Live: white frame = what is playing, faint frame = where the bar runs on in the background (only visible during stutter).</li>
+    <li><b>Clear:</b> tap twice, clears only the current pattern.</li>
+    <li>Leaving the tab or switching apps stops the sequencer.</li>
   </ul>
   <h2>Version</h2>
-  <div class="row"><span>Diese Version: <b id="buildOut"></b></span><button id="reload">Neu laden (neueste Version holen)</button></div>
-  <ul><li>Code und Versionen: <a href="https://github.com/walldog/sequencer">github.com/walldog/sequencer</a></li>
-      <li>Nach einem Update dauert es bei GitHub meist 1–3 Minuten, bis die neue Version da ist. Dein Beat bleibt beim Neuladen erhalten.</li></ul>
+  <div class="row"><span>This version: <b id="buildOut"></b></span><button id="reload">Reload (get latest version)</button></div>
+  <ul><li>Code and versions: <a href="https://github.com/walldog/sequencer">github.com/walldog/sequencer</a></li>
+      <li>After an update GitHub usually needs 1–3 minutes until the new version is live. Your beat is kept when reloading.</li></ul>
 </div></div>
 <div id="toast"></div>
 
 <div id="rotate">
-  <b>Bitte quer halten</b>
-  <span>Der Sequencer ist fürs Querformat gebaut.</span>
-  <button id="fs2">Vollbild + quer</button>
+  <b>Please turn sideways</b>
+  <span>The sequencer is built for landscape.</span>
+  <button id="fs2">Fullscreen + landscape</button>
 </div>
 
 <script>
@@ -221,7 +222,7 @@ if (!state) {   // Umzug aus der alten Version: aktueller Beat (bzw. Prototyp-Be
   if (src.pattern) state.slots[0] = { pattern: src.pattern.map(pad64), len: src.len || 16, mem: src.mem || src.len || 16 };
 }
 const S = () => state.slots[state.cur];   // aktuelles Pattern
-const BUILD = '14.12.26 · Live mit Timeline, Stutter stoppt sofort';   // bei jedem Upload anpassen
+const BUILD = '14.12.26 · English UI, stutter slide, stutter settings';   // bei jedem Upload anpassen
 // rat[track][step] = Schläge pro Step (1 = normal, 2/3/4 = Ratchet). Ältere Speicherstände bekommen überall 1.
 state.slots.forEach(sl => { if (!sl.rat) sl.rat = Array.from({ length: TRACKS }, () => Array(MAX).fill(1)); });
 if (state.split == null) state.split = false;
@@ -273,7 +274,7 @@ function buildLive() {
   }
   const sp = document.createElement('div'); sp.className = 'pane';
   sp.style.gridTemplate = `minmax(0, 1fr) / repeat(${STUT.length}, minmax(0, 1fr))`;
-  sp.innerHTML = STUT.map(([n]) => `<div class="stut ${stutReq === n ? 'on' : ''}" data-div="${n}">${n}<small>${n.endsWith('T') ? 'Triole' : 'Stutter'}</small></div>`).join('');
+  sp.innerHTML = STUT.map(([n]) => `<div class="stut ${stutReq === n ? 'on' : ''}" data-div="${n}">${n}<small>${n.endsWith('T') ? 'triplet' : 'stutter'}</small></div>`).join('');
   tl.style.gridRow = 1; mp.style.gridRow = 2; sp.style.gridRow = 3;
   grid.append(tl, mp, sp);
   fader.style.gridColumn = 2; fader.style.gridRow = '1 / span 3';
@@ -322,13 +323,18 @@ function buildBar() {
   const pages = Math.ceil(S().len / 16);
   $('pages').innerHTML = state.view === 'seiten' && pages > 1
     ? [...Array(pages).keys()].map(i => `<button data-p="${i}" class="${i === state.page ? 'sel' : ''}">${i + 1}</button>`).join('')
-      + `<button id="follow" class="${state.follow ? 'sel' : ''}">Folgen</button>` : '';
-  $('stutMode').innerHTML = state.view === 'live'
-    ? `<small>Stutter</small><button data-m="vor" class="${state.stutMode !== 'zurueck' ? 'sel' : ''}">ab hier</button><button data-m="zurueck" class="${state.stutMode === 'zurueck' ? 'sel' : ''}">zurück</button>` : '';
+      + `<button id="follow" class="${state.follow ? 'sel' : ''}">Follow</button>` : '';
   $('focusSel').innerHTML = state.view === 'fokus'
     ? COLORS.map((c, t) => `<button data-f="${t}" style="--c:${c}" class="${t === state.focus ? 'sel' : ''}">${t + 1}</button>`).join('') : '';
 }
-$('stutMode').onclick = e => { const m = e.target.dataset.m; if (m) { state.stutMode = m; save(); buildBar(); } };
+// Stutter-Einstellungen im Menü
+function drawOpts() {
+  document.querySelectorAll('#optStart button').forEach(b => b.classList.toggle('sel', b.dataset.o === (state.stutMode || 'vor')));
+  document.querySelectorAll('#optRel button').forEach(b => b.classList.toggle('sel', b.dataset.o === (state.stutRel || 'sofort')));
+}
+$('optStart').onclick = e => { const o = e.target.dataset.o; if (o) { state.stutMode = o; save(); drawOpts(); } };
+$('optRel').onclick = e => { const o = e.target.dataset.o; if (o) { state.stutRel = o; save(); drawOpts(); } };
+drawOpts();
 $('views').onclick = e => { const v = e.target.dataset.v; if (v) { state.view = v; save(); build(); } };
 // Knopf kurz tippen = auswählen, halten = Aktuelles dorthin kopieren (wie bei den Pattern-Knöpfen)
 function holdButtons(box, attr, tap, hold) {
@@ -346,13 +352,13 @@ $('pages').addEventListener('click', e => { if (e.target.id === 'follow') { stat
 holdButtons($('pages'), 'data-p', p => { state.page = p; state.follow = false; save(); build(); }, p => {
   if (p === state.page) return;
   for (const row of [...S().pattern, ...S().rat]) for (let i = 0; i < 16; i++) row[p * 16 + i] = row[state.page * 16 + i];
-  toast(`Seite ${state.page + 1} → ${p + 1} kopiert`); state.page = p; state.follow = false; save(); build();
+  toast(`Page ${state.page + 1} → ${p + 1} copied`); state.page = p; state.follow = false; save(); build();
 });
 // Fokus: halten = aktuelle Spur (alle Steps inkl. Velocity) auf diese Spur kopieren
 holdButtons($('focusSel'), 'data-f', f => { state.focus = f; save(); build(); }, f => {
   if (f === state.focus) return;
   S().pattern[f] = S().pattern[state.focus].slice(); S().rat[f] = S().rat[state.focus].slice();
-  toast(`Spur ${state.focus + 1} → ${f + 1} kopiert`); state.focus = f; save(); build();
+  toast(`Track ${state.focus + 1} → ${f + 1} copied`); state.focus = f; save(); build();
 });
 
 // ---------- Patterns wechseln / kopieren ----------
@@ -368,7 +374,7 @@ function switchTo(i) {
     idx = +b.dataset.slot; done = false;
     hold = setTimeout(() => {   // halten = aktuelles Pattern dorthin kopieren
       done = true;
-      if (idx !== state.cur) { state.slots[idx] = JSON.parse(JSON.stringify(S())); save(); toast(`Pattern ${state.cur + 1} → ${idx + 1} kopiert`); switchTo(idx); }
+      if (idx !== state.cur) { state.slots[idx] = JSON.parse(JSON.stringify(S())); save(); toast(`Pattern ${state.cur + 1} → ${idx + 1} copied`); switchTo(idx); }
     }, 600);
   });
   $('slots').addEventListener('pointerup', () => { clearTimeout(hold); if (!done && idx >= 0) switchTo(idx); idx = -1; });
@@ -385,12 +391,21 @@ grid.addEventListener('pointerdown', e => {
   stutReq = p.dataset.div; p.dataset.pid = e.pointerId;
   grid.querySelectorAll('.stut').forEach(x => x.classList.toggle('on', x === p));
 });
+// Finger auf ein anderes Stutter-Pad schieben = Länge wechseln
+addEventListener('pointermove', e => {
+  const p = grid.querySelector(`.stut[data-pid="${e.pointerId}"]`); if (!p) return;
+  const el = document.elementFromPoint(e.clientX, e.clientY), q = el && el.closest && el.closest('.stut');
+  if (!q || q === p) return;
+  delete p.dataset.pid; q.dataset.pid = e.pointerId; stutReq = q.dataset.div;
+  grid.querySelectorAll('.stut').forEach(x => x.classList.toggle('on', x === q));
+});
 function stutRelease(e) {
   const p = grid.querySelector(`.stut[data-pid="${e.pointerId}"]`); if (!p) return;
   delete p.dataset.pid; p.classList.remove('on');
   if (stutReq === p.dataset.div) {
     stutReq = null;
-    const u = curStut(); if (u) u.endAt = performance.now() + 5;   // sofort Schluss, nicht erst am nächsten Step
+    if (state.stutRel === 'step') skipped = [];   // „finish the step“: Stutter läuft bis zur nächsten Step-Grenze aus (alte Variante)
+    else { const u = curStut(); if (u) u.endAt = performance.now() + 5; }   // „stop instantly“: sofort Schluss
   }
 }
 addEventListener('pointerup', stutRelease); addEventListener('pointercancel', stutRelease);
@@ -634,10 +649,10 @@ $('split').classList.toggle('sel', state.split);
 $('clear').onclick = () => {
   if ($('clear').dataset.sure) {
     S().pattern.forEach(r => r.fill(0)); S().rat.forEach(r => r.fill(1)); S().mem = S().len; paint(); save();
-    delete $('clear').dataset.sure; $('clear').textContent = 'Leeren';
+    delete $('clear').dataset.sure; $('clear').textContent = 'Clear';
   } else {   // zweimal tippen, damit nichts aus Versehen weg ist
-    $('clear').dataset.sure = 1; $('clear').textContent = 'Sicher?';
-    setTimeout(() => { delete $('clear').dataset.sure; $('clear').textContent = 'Leeren'; }, 2500);
+    $('clear').dataset.sure = 1; $('clear').textContent = 'Sure?';
+    setTimeout(() => { delete $('clear').dataset.sure; $('clear').textContent = 'Clear'; }, 2500);
   }
 };
 
@@ -662,20 +677,20 @@ repeatSw($('swDown'), -1); repeatSw($('swUp'), +1);
 // ---------- MIDI ----------
 let midi = null, out = null;
 async function connect(silent) {
-  if (!navigator.requestMIDIAccess) { midiStatus(false, 'Kein Web MIDI (Chrome nehmen)'); return; }
+  if (!navigator.requestMIDIAccess) { midiStatus(false, 'No Web MIDI (use Chrome)'); return; }
   try {
     midi = midi || await navigator.requestMIDIAccess();
     midi.onstatechange = pickOutput;
     pickOutput();
-  } catch (e) { if (!silent) midiStatus(false, 'MIDI nicht erlaubt'); }
+  } catch (e) { if (!silent) midiStatus(false, 'MIDI not allowed'); }
 }
 function pickOutput() {
   const list = [...midi.outputs.values()];
   out = list.find(o => o.name === state.port) || list[0] || null;
-  $('outSel').innerHTML = list.length ? '' : '<option>– kein Ausgang –</option>';
+  $('outSel').innerHTML = list.length ? '' : '<option>– no output –</option>';
   list.forEach(o => { const op = new Option(o.name, o.id); op.selected = out && o.id === out.id; $('outSel').add(op); });
-  if (out) { state.port = out.name; save(); midiStatus(true, 'Verbunden: ' + out.name); }
-  else midiStatus(false, 'Handy-Sound (kein MIDI)');
+  if (out) { state.port = out.name; save(); midiStatus(true, 'Connected: ' + out.name); }
+  else midiStatus(false, 'Phone sound (no MIDI)');
 }
 function midiStatus(ok, text) { $('help').classList.toggle('ok', ok); $('midiState').classList.toggle('ok', ok); $('midiState').textContent = text; }
 $('outSel').onchange = () => { const o = midi && midi.outputs.get($('outSel').value); if (o) { state.port = o.name; pickOutput(); } };
@@ -791,6 +806,7 @@ function scheduler() {
       skipped.push({ s, time: nextTime }); if (skipped.length > 8) skipped.shift();
       nextTime += stepMs(); abs++; continue;
     }
+    { const u = curStut(); if (u) u.endAt = nextTime; }   // „finish the step“: Stutter endet an dieser Step-Grenze
     playStep(s, nextTime, now);
     nextTime += stepMs();
     abs++;
