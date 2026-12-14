@@ -89,6 +89,11 @@
     font-variant-numeric:tabular-nums; box-shadow:0 4px 16px #0008; }
   .cell.now { box-shadow:inset 0 0 0 2px #fff; }      /* aktueller Step */
   .cell.on.now { filter:brightness(1.25); }
+  /* Ratchet: Step in 2/3/4 Schläge geteilt → dunkle Trennstriche im Feld */
+  .cell.rat { position:relative; }
+  .cell.rat::after { content:''; position:absolute; inset:0; border-radius:inherit; pointer-events:none;
+    background:repeating-linear-gradient(to right, transparent 0 calc(100% / var(--r) - 3px), var(--bg) calc(100% / var(--r) - 3px) calc(100% / var(--r))); }
+  #split.sel { background:#fff; color:#111; border-color:#fff; }
 
   /* Hochformat-Hinweis */
   #rotate { display:none; }
@@ -126,6 +131,7 @@
   <div class="grp" id="pages"></div>
   <div class="grp" id="focusSel"></div>
   <div class="spacer"></div>
+  <button id="split" aria-label="Teilen-Modus">Teilen</button>
   <button id="clear">Leeren</button>
 </div>
 <div id="grid"></div>
@@ -153,6 +159,8 @@
     <li><b>Kopieren per Halten</b> gibt es auch bei den Seiten-Knöpfen (aktuelle Seite → andere Seite, alle Spuren) und bei den Spur-Knöpfen im Fokus (aktuelle Spur → andere Spur).</li>
     <li><b>Master-Fader</b> rechts: alle Velocities gemeinsam lauter/leiser, Mitte = 100 %. Doppeltippen = 100 %.</li>
     <li><b>Ansicht:</b> Alle = alles in einer Reihe, Seiten = 16 pro Seite („Folgen“ blättert mit), Fokus = eine Spur groß.</li>
+    <li><b>Ratchets (Step teilen):</b> einen Step 2×, 3× oder 4× schnell hintereinander antippen = er spielt 2 Schläge (32tel), 3 (Triole) oder 4 (64tel) in seiner Zeit. Trennstriche im Feld zeigen die Teilung. Einmal tippen (mit Pause) schaltet wie gewohnt aus.</li>
+    <li><b>„Teilen“-Knopf</b> (Alternative): solange er an ist, schaltet jeder Tipp auf einen Step 1 → 2 → 3 → 4 → 1 Schläge weiter.</li>
     <li><b>Leeren:</b> zweimal tippen, leert nur das aktuelle Pattern.</li>
     <li>Tab verlassen oder App wechseln stoppt den Sequencer.</li>
   </ul>
@@ -196,6 +204,9 @@ if (!state) {   // Umzug aus der alten Version: aktueller Beat (bzw. Prototyp-Be
   if (src.pattern) state.slots[0] = { pattern: src.pattern.map(pad64), len: src.len || 16, mem: src.mem || src.len || 16 };
 }
 const S = () => state.slots[state.cur];   // aktuelles Pattern
+// rat[track][step] = Schläge pro Step (1 = normal, 2/3/4 = Ratchet). Ältere Speicherstände bekommen überall 1.
+state.slots.forEach(sl => { if (!sl.rat) sl.rat = Array.from({ length: TRACKS }, () => Array(MAX).fill(1)); });
+if (state.split == null) state.split = false;
 
 const $ = id => document.getElementById(id);
 
@@ -282,13 +293,13 @@ $('pages').addEventListener('click', e => { if (e.target.id === 'follow') { stat
 // Seiten: halten = aktuelle Seite (alle Spuren) auf diese Seite kopieren
 holdButtons($('pages'), 'data-p', p => { state.page = p; state.follow = false; save(); build(); }, p => {
   if (p === state.page) return;
-  for (const row of S().pattern) for (let i = 0; i < 16; i++) row[p * 16 + i] = row[state.page * 16 + i];
+  for (const row of [...S().pattern, ...S().rat]) for (let i = 0; i < 16; i++) row[p * 16 + i] = row[state.page * 16 + i];
   toast(`Seite ${state.page + 1} → ${p + 1} kopiert`); state.page = p; state.follow = false; save(); build();
 });
 // Fokus: halten = aktuelle Spur (alle Steps inkl. Velocity) auf diese Spur kopieren
 holdButtons($('focusSel'), 'data-f', f => { state.focus = f; save(); build(); }, f => {
   if (f === state.focus) return;
-  S().pattern[f] = S().pattern[state.focus].slice();
+  S().pattern[f] = S().pattern[state.focus].slice(); S().rat[f] = S().rat[state.focus].slice();
   toast(`Spur ${state.focus + 1} → ${f + 1} kopiert`); state.focus = f; save(); build();
 });
 
@@ -324,7 +335,7 @@ function setLen(L, repeat) {
   L = Math.max(LENS[0], Math.min(MAX, L));
   if (L === S().len) return;
   if (L > S().len) {
-    for (const row of S().pattern)
+    for (const row of [...S().pattern, ...S().rat])
       for (let i = S().len; i < L; i++) if (repeat || i >= S().mem) row[i] = row[i % S().len];
     S().mem = repeat ? L : Math.max(S().mem, L);
   } else S().mem = Math.max(S().mem, S().len);
@@ -477,7 +488,7 @@ function showPop(x, y, v) {
 function endGesture(cancel) {
   if (!g) return;
   clearTimeout(g.timer);
-  if (g.mode === 'tap' && cancel !== true && !pinch) setStep(g.t, g.s, S().pattern[g.t][g.s] ? 0 : DEFAULT_VEL);
+  if (g.mode === 'tap' && cancel !== true && !pinch) tapStep(g.t, g.s);
   if (g.mode === 'vel') {
     g.touched.forEach(s => cells[g.t][s] && cells[g.t][s].classList.remove('edit')); pop.style.display = 'none';
     if (!playing && cancel !== true) noteAt(NOTES[g.t], S().pattern[g.t][g.s], performance.now());   // neue Lautstärke vorhören
@@ -516,11 +527,40 @@ function drawCell(t, s) {
   if (!c) return;
   c.classList.toggle('on', v > 0);
   c.style.setProperty('--v', Math.round(v / 127 * 100) + '%');
+  const r = S().rat[t][s];
+  c.classList.toggle('rat', v > 0 && r > 1); c.style.setProperty('--r', r);
 }
+
+// Tippen auf einen Step.
+// Normal: 1. Tipp wirkt sofort (an/aus). Weitere Tipps kurz danach (< 350 ms) auf denselben Step = 2/3/4 Schläge.
+// Teilen-Modus: jeder Tipp schaltet 1 → 2 → 3 → 4 → 1 weiter (Step wird dabei angeschaltet).
+let stepTap = { t: -1, s: -1, time: 0, n: 0 };
+function tapStep(t, s) {
+  const now = performance.now(), P = S();
+  if (state.split) {
+    if (!P.pattern[t][s]) { P.pattern[t][s] = DEFAULT_VEL; P.rat[t][s] = 1; }
+    P.rat[t][s] = P.rat[t][s] % 4 + 1;
+    if (P.rat[t][s] === 1 && !P.pattern[t][s]) P.pattern[t][s] = DEFAULT_VEL;
+    drawCell(t, s); return;
+  }
+  const again = stepTap.t === t && stepTap.s === s && now - stepTap.time < 350;
+  stepTap = { t, s, time: now, n: again ? stepTap.n + 1 : 1 };
+  if (again) {   // 2., 3., 4. Tipp: Step bleibt an, Schläge = Anzahl Tipps (5. Tipp wieder 1)
+    if (!P.pattern[t][s]) P.pattern[t][s] = stepTap.vel || DEFAULT_VEL;
+    P.rat[t][s] = stepTap.n > 4 ? 1 : stepTap.n;
+  } else {
+    stepTap.vel = P.pattern[t][s] || DEFAULT_VEL;   // falls der 1. Tipp ausschaltet, beim 2. die alte Velocity zurück
+    P.pattern[t][s] = P.pattern[t][s] ? 0 : DEFAULT_VEL;
+    if (P.pattern[t][s]) P.rat[t][s] = 1;
+  }
+  drawCell(t, s);
+}
+$('split').onclick = () => { state.split = !state.split; $('split').classList.toggle('sel', state.split); save(); };
+$('split').classList.toggle('sel', state.split);
 
 $('clear').onclick = () => {
   if ($('clear').dataset.sure) {
-    S().pattern.forEach(r => r.fill(0)); S().mem = S().len; paint(); save();
+    S().pattern.forEach(r => r.fill(0)); S().rat.forEach(r => r.fill(1)); S().mem = S().len; paint(); save();
     delete $('clear').dataset.sure; $('clear').textContent = 'Leeren';
   } else {   // zweimal tippen, damit nichts aus Versehen weg ist
     $('clear').dataset.sure = 1; $('clear').textContent = 'Sicher?';
@@ -622,11 +662,11 @@ function synth(track, vel, when) {
   }
 }
 
-function noteAt(note, vel, when) {
+function noteAt(note, vel, when, gate = GATE_MS) {
   if (!out) { synth(NOTES.indexOf(note), vel, when); return; }   // kein Interface → eingebaute Sounds
   const ch = CHANNEL - 1;
   out.send([0x90 | ch, note, vel], when);
-  out.send([0x80 | ch, note, 0], when + GATE_MS);
+  out.send([0x80 | ch, note, 0], when + gate);
 }
 
 // ---------- Abspielen (Look-ahead-Scheduler, in Phase 1 getestet) ----------
@@ -645,7 +685,9 @@ function scheduler() {
     const at = nextTime + (s % 2 ? (state.swing / 50 - 1) * stepMs() : 0);
     for (let t = 0; t < TRACKS; t++) {
       const v = S().pattern[t][s];
-      if (v && !state.mute[t]) { noteAt(NOTES[t], outVel(v), at); setTimeout(() => flashName(t), Math.max(0, at - now)); }
+      if (v && !state.mute[t]) {
+        const r = S().rat[t][s] || 1;
+        for (let k = 0; k < r; k++) noteAt(NOTES[t], outVel(v), at + k * stepMs() / r, Math.min(GATE_MS, stepMs() / r * 0.7)); setTimeout(() => flashName(t), Math.max(0, at - now)); }
     }
     setTimeout(() => showStep(s), Math.max(0, at - now));
     nextTime += stepMs();
