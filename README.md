@@ -29,3 +29,9 @@ Testseite: Kanal und Note pro Pad einstellbar (Debug).
 
 ## Versionen
 Jede Änderung ist ein Commit auf `main`. GitHub Pages veröffentlicht `main` automatisch. Auf dem Pixel einfach die Seite neu laden.
+
+## CC-Regler (Fokus)
+
+- Level 7, Decay 50, Filter 52 (Tone Freq), Bend 54, Click 56, Delay 47, Reverb 48, absolut gesendet.
+- Kanäle 1–6: CC auf dem Kanal der Drum. Global: erst CC 70 (Drum-Auswahl), dann CC auf Kanal 10.
+- Mitlernen: Die 3P schickt beim Drehen CCs auf Kanal 10 (MIDI-Menü CC = Sr), CC 70 = Drum-Auswahl (0/26/51/77/102/127 = Drum 1–6). Fokus folgt der Auswahl an der 3P und umgekehrt.

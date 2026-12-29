@@ -114,6 +114,14 @@
     align-items:center; justify-content:center; font-size:22px; font-weight:800; touch-action:none; }
   .stut small { font-size:11px; font-weight:600; color:var(--dim); }
   .stut.on { background:var(--accent); border-color:var(--accent); color:#fff; } .stut.on small { color:#fff; }
+  /* CC-Regler (Fokus): ein Fader pro Parameter, Spurfarbe, Wert oben, Name unten. „?“ = Wert noch unbekannt */
+  .ccp { display:grid; gap:4px; min-height:0; touch-action:none; margin-top:4px; }
+  .ccf { position:relative; background:var(--panel); border:1px solid var(--line); border-radius:8px; overflow:hidden; touch-action:none; }
+  .ccf .fill { position:absolute; left:0; right:0; bottom:0; background:linear-gradient(var(--c), color-mix(in srgb, var(--c) 35%, transparent)); }
+  .ccf .val { position:absolute; left:0; right:0; top:3px; text-align:center; font-size:15px; font-weight:800; text-shadow:0 0 4px #000, 0 0 2px #000; }
+  .ccf .lab { position:absolute; left:0; right:0; bottom:3px; text-align:center; font-size:11px; font-weight:700; color:#fff; text-shadow:0 0 3px #000, 0 0 2px #000; }
+  .ccf.unk .val { color:var(--dim); }
+  .ccf.act { border-color:#fff; }
   #split { display:none; } #split.sel { display:block; background:#fff; color:#111; border-color:#fff; }
 
   /* Hochformat-Hinweis */
@@ -193,6 +201,8 @@
     <li><b>Master velocity fader</b> (white, right): 0–500 %, middle line = 100 % (original). Above 100 % quiet hits get pumped up, loud ones stop at 127. Double tap = 100 %.</li>
     <li><b>Master pitch fader</b> (blue, far right): all drums up/down by up to 24 semitones, middle = 0. Double tap = 0. Needs MIDI mode “channels 1–6”.</li>
     <li><b>Edit: Vel / Pitch</b> (second row): switches what holding/dragging a step changes. In Pitch mode drag up/down = semitones (−24…+24), sideways = drag neighbouring steps along. Small numbers in the cells show the pitch.</li>
+    <li><b>Sound controls</b> (Focus view, row below the steps): Level, Decay, Filter, Bend, Click, Delay, Reverb of the focused drum, sent as MIDI CC. Drag = set the value (absolute, like the knobs on the 3P). “?” = value not known yet.</li>
+    <li><b>Learning from the 3P:</b> connect the interface’s MIDI In to the 3P’s MIDI OUT and set CC to “Sr” in the 3P’s MIDI menu. Turning a knob on the 3P then moves the control in the app, and switching the drum on the 3P switches the track in Focus (and the other way round). The 3P needs CC receive on (“r” or “Sr”).</li>
     <li><b>View:</b> All = everything in one row, Pages = 16 per page (“Follow” turns the pages), Focus = one track large, Live = mute pads, stutter and fader for playing.</li>
     <li><b>Stutter</b> (Live view): hold a pad = the beat gets stuck and repeats 1/4, 1/8, 1/16, 1/32 or a triplet. Slide your finger to another pad to change the length. The bar keeps running in the background: on release the beat continues exactly where it would be without the stutter.</li>
     <li><b>Mini timeline</b> at the top of Live: white frame = what is playing, faint frame = where the bar runs on in the background (only visible during stutter).</li>
@@ -241,7 +251,7 @@ if (!state) {   // Umzug aus der alten Version: aktueller Beat (bzw. Prototyp-Be
   if (src.pattern) state.slots[0] = { pattern: src.pattern.map(pad64), len: src.len || 16, mem: src.mem || src.len || 16 };
 }
 const S = () => state.slots[state.cur];   // aktuelles Pattern
-const BUILD = '14.12.26 · Deleting a step resets its pitch';   // bei jedem Upload anpassen
+const BUILD = '29.12.26 · Sound controls (CC) in Focus';   // bei jedem Upload anpassen
 // rat[track][step] = Schläge pro Step (1 = normal, 2/3/4 = Ratchet). Ältere Speicherstände bekommen überall 1.
 state.slots.forEach(sl => {
   if (!sl.rat) sl.rat = Array.from({ length: TRACKS }, () => Array(MAX).fill(1));
@@ -252,6 +262,10 @@ if (!state.chans) state.chans = [1, 2, 3, 4, 5, 6];
 if (state.mpitch == null) state.mpitch = 0;      // Master-Pitch in Halbtönen
 if (!state.edit) state.edit = 'vel';
 if (state.split == null) state.split = false;
+// CC-Werte pro Drum (Klang der 3P, gilt für alle Patterns). null = unbekannt, bis man in der App oder an der 3P dreht.
+const CCS = [['Level', 7], ['Decay', 50], ['Filter', 52], ['Bend', 54], ['Click', 56], ['Delay', 47], ['Reverb', 48]];
+const SEL_VALS = [0, 26, 51, 77, 102, 127];   // CC 70 = Drum-Auswahl an der 3P (Selector), gemessen 29.12.26
+if (!state.cc) state.cc = Array.from({ length: TRACKS }, () => ({}));
 
 const $ = id => document.getElementById(id);
 
@@ -316,13 +330,15 @@ function build() {
   if (state.view === 'live') return buildLive();
   const lay = layout();
   grid.style.gridTemplateColumns = `42px repeat(${lay.cols}, minmax(0, 1fr)) 46px 46px`;
-  grid.style.gridTemplateRows = `repeat(${lay.rows}, minmax(0, 1fr))`;
+  const ccRow = state.view === 'fokus';
+  grid.style.gridTemplateRows = `repeat(${lay.rows}, minmax(0, 1fr))` + (ccRow ? ` minmax(0, ${Math.max(1.3, lay.rows * 0.55)}fr)` : '');
+  const allRows = lay.rows + (ccRow ? 1 : 0);
   for (let t = 0; t < TRACKS; t++) {
     const n = document.createElement('div');
     n.className = 'name'; n.textContent = t + 1; n.style.setProperty('--c', COLORS[t]);
     names.push(n);
     if (state.view !== 'fokus') { n.style.gridRow = t + 1; n.style.gridColumn = 1; grid.appendChild(n); }
-    else if (t === state.focus) { n.style.gridRow = `1 / span ${lay.rows}`; n.style.gridColumn = 1; grid.appendChild(n); }
+    else if (t === state.focus) { n.style.gridRow = `1 / span ${allRows}`; n.style.gridColumn = 1; grid.appendChild(n); }
     cells[t] = [];
     for (let s = 0; s < S().len; s++) {
       const p = lay.place(t, s);
@@ -334,10 +350,17 @@ function build() {
       grid.appendChild(c); cells[t][s] = c;
     }
   }
-  fader.style.gridColumn = lay.cols + 2; fader.style.gridRow = `1 / span ${lay.rows}`;
-  faderP.style.gridColumn = lay.cols + 3; faderP.style.gridRow = `1 / span ${lay.rows}`;
+  fader.style.gridColumn = lay.cols + 2; fader.style.gridRow = `1 / span ${allRows}`;
+  faderP.style.gridColumn = lay.cols + 3; faderP.style.gridRow = `1 / span ${allRows}`;
   grid.append(fader, faderP);
-  buildBar(); paint();
+  if (ccRow) {
+    const p = document.createElement('div'); p.className = 'ccp';
+    p.style.gridRow = allRows; p.style.gridColumn = `2 / span ${lay.cols}`;
+    p.style.gridTemplateColumns = `repeat(${CCS.length}, minmax(0, 1fr))`;
+    p.innerHTML = CCS.map(([n], k) => `<div class="ccf" data-k="${k}" style="--c:${COLORS[state.focus]}"><div class="fill"></div><div class="val"></div><div class="lab">${n}</div></div>`).join('');
+    grid.appendChild(p);
+  }
+  buildBar(); paint(); drawCC();
   if (shown >= 0) { const s = shown; shown = -1; showStep(s); }
 }
 
@@ -396,10 +419,10 @@ holdButtons($('pages'), 'data-p', p => { state.page = p; state.follow = false; s
   toast(`Page ${state.page + 1} → ${p + 1} copied`); state.page = p; state.follow = false; save(); build();
 });
 // Fokus: halten = aktuelle Spur (alle Steps inkl. Velocity) auf diese Spur kopieren
-holdButtons($('focusSel'), 'data-f', f => { state.focus = f; save(); build(); }, f => {
+holdButtons($('focusSel'), 'data-f', f => setFocus(f), f => {
   if (f === state.focus) return;
   S().pattern[f] = S().pattern[state.focus].slice(); S().rat[f] = S().rat[state.focus].slice(); S().pitch[f] = S().pitch[state.focus].slice();
-  toast(`Track ${state.focus + 1} → ${f + 1} copied`); state.focus = f; save(); build();
+  toast(`Track ${state.focus + 1} → ${f + 1} copied`); setFocus(f);
 });
 
 // ---------- Patterns wechseln / kopieren ----------
@@ -482,7 +505,7 @@ $('lenDown').onclick = () => setLen(S().len / 2);
 // Zwei Finger auseinander = doppelt so lang, zusammen = halb so lang (live, ohne Stopp)
 const touches = new Map(); let pinch = null;
 grid.addEventListener('pointerdown', e => {
-  if (state.view === 'live') return;   // in Live sind mehrere Finger gleichzeitig normal (Mute + Stutter), kein Pinch
+  if (state.view === 'live' || e.target.closest('.ccp')) return;   // in Live sind mehrere Finger gleichzeitig normal (Mute + Stutter), kein Pinch; CC-Regler auch nicht
   touches.set(e.pointerId, e.clientX);
   if (touches.size === 2) {
     if (g) { clearTimeout(g.timer); if (g.mode === 'paint' || g.mode === 'vel') endGesture(true); g = null; }
@@ -529,7 +552,7 @@ addEventListener('pointermove', e => {
   const dy = e.clientY - nameG.y;
   if (Math.abs(dy) > 35) {   // hoch wischen = nächste Spur (3 → 4), runter = vorige
     clearTimeout(nameG.hold); nameG.done = true;
-    state.focus = (state.focus + (dy < 0 ? 1 : -1) + TRACKS) % TRACKS; save(); build();
+    setFocus((state.focus + (dy < 0 ? 1 : -1) + TRACKS) % TRACKS);
   }
 });
 addEventListener('pointerup', () => {
@@ -760,6 +783,8 @@ function pickOutput() {
   out = list.find(o => o.name === state.port) || list[0] || null;
   $('outSel').innerHTML = list.length ? '' : '<option>– no output –</option>';
   list.forEach(o => { const op = new Option(o.name, o.id); op.selected = out && o.id === out.id; $('outSel').add(op); });
+  // MIDI-Eingänge: alles mithören, was die 3P schickt (CC-Werte mitlernen)
+  for (const i of midi.inputs.values()) i.onmidimessage = onMidiIn;
   if (out) { state.port = out.name; save(); midiStatus(true, 'Connected: ' + out.name); }
   else midiStatus(false, 'Phone sound (no MIDI)');
 }
@@ -775,6 +800,58 @@ $('menuClose').onclick = () => $('menu').classList.remove('open');
 $('menu').addEventListener('pointerdown', e => { if (e.target.id === 'menu') $('menu').classList.remove('open'); });
 // Wenn die Erlaubnis schon da ist, direkt verbinden
 if (navigator.permissions) navigator.permissions.query({ name: 'midi' }).then(p => { if (p.state === 'granted') connect(true); }).catch(() => {});
+
+// ---------- CC-Regler (Fokus) ----------
+// Gesendet wird absolut (wie an der 3P selbst). Kanäle 1–6: CC auf dem Kanal der Drum.
+// Global: erst CC 70 (Drum an der 3P auswählen), dann der CC auf Kanal 10.
+// Mitlernen: Die 3P schickt beim Drehen CCs auf Kanal 10 (MIDI-Menü CC = S oder Sr), dazu CC 70 beim Wechsel der Drum.
+let sel3p = null, ccSaveT = 0;   // an der 3P ausgewählte Drum (aus CC 70)
+function sendCC(t, num, v) {
+  if (!out) return;
+  if (state.midiMode === 'global') { out.send([0xB0 | (CHANNEL - 1), 70, SEL_VALS[t]]); out.send([0xB0 | (CHANNEL - 1), num, v]); sel3p = t; }
+  else out.send([0xB0 | ((state.chans[t] || t + 1) - 1), num, v]);
+}
+function selectOn3p(t) { if (out && sel3p !== t) { out.send([0xB0 | (CHANNEL - 1), 70, SEL_VALS[t]]); sel3p = t; } }
+function setFocus(f) { state.focus = f; save(); build(); selectOn3p(f); }
+function drawCC() {
+  if (state.view !== 'fokus') return;
+  grid.querySelectorAll('.ccf').forEach(el => {
+    const num = CCS[+el.dataset.k][1], v = state.cc[state.focus][num];
+    el.classList.toggle('unk', v == null);
+    el.querySelector('.fill').style.height = v == null ? '0' : (v / 127 * 100) + '%';
+    el.querySelector('.val').textContent = v == null ? '?' : v;
+  });
+}
+function onMidiIn(e) {
+  const [st, num, v] = e.data;
+  if ((st & 0xF0) !== 0xB0) return;
+  const ch = (st & 15) + 1;
+  if (num === 70) {   // Drum-Auswahl an der 3P → im Fokus mitspringen
+    let best = 0; SEL_VALS.forEach((x, i) => { if (Math.abs(x - v) < Math.abs(SEL_VALS[best] - v)) best = i; });
+    sel3p = best;
+    if (state.view === 'fokus' && state.focus !== best) { state.focus = best; save(); build(); }
+    return;
+  }
+  if (!CCS.some(c => c[1] === num)) return;
+  const own = ch !== CHANNEL ? state.chans.indexOf(ch) : -1;   // CC auf einem Drum-Kanal → diese Drum
+  const t = own >= 0 ? own : sel3p;
+  if (t == null) return;
+  state.cc[t][num] = v; drawCC();
+  clearTimeout(ccSaveT); ccSaveT = setTimeout(save, 500);
+}
+const ccDrag = new Map();
+function ccAt(el, y) {
+  const r = el.getBoundingClientRect(), pos = Math.max(0, Math.min(1, 1 - (y - r.top) / r.height));
+  const num = CCS[+el.dataset.k][1], v = Math.round(pos * 127), t = state.focus;
+  if (state.cc[t][num] === v) return;
+  state.cc[t][num] = v; sendCC(t, num, v); drawCC();
+}
+grid.addEventListener('pointerdown', e => {
+  const el = e.target.closest('.ccf'); if (!el) return;
+  e.stopPropagation(); el.classList.add('act'); ccDrag.set(e.pointerId, el); ccAt(el, e.clientY);
+});
+addEventListener('pointermove', e => { const el = ccDrag.get(e.pointerId); if (el) ccAt(el, e.clientY); });
+['pointerup', 'pointercancel'].forEach(ev => addEventListener(ev, e => { const el = ccDrag.get(e.pointerId); if (el) { el.classList.remove('act'); ccDrag.delete(e.pointerId); save(); } }));
 
 // ---------- Eingebaute Drum-Sounds (wenn kein MIDI-Interface da ist) ----------
 // Alles mit Web Audio synthetisiert, keine Sample-Dateien: 1 Kick, 2 Snare, 3 Hi-Hat, 4 Tom, 5 Clap, 6 Ride.
