@@ -23,6 +23,7 @@
   .pads { display:grid; grid-template-columns:repeat(6, minmax(0, 1fr)); gap:8px; flex:1; min-height:120px; }
   /* Hochformat: 3 × 2 statt 6 nebeneinander, damit nichts rausragt */
   @media (orientation: portrait) { .pads { grid-template-columns:repeat(3, minmax(0, 1fr)); } }
+  @media (orientation: portrait) { #log { height:36vh !important; font-size:13px; } .pad { min-height:0; } }
   .pad { min-width:0; background:var(--panel); border:1px solid var(--line); border-radius:12px; display:flex; flex-direction:column;
     align-items:center; justify-content:center; gap:6px; padding:6px; touch-action:none; }
   .pad.hit { background:var(--accent); border-color:var(--accent); }
@@ -32,7 +33,7 @@
   .pad label input { width:52px; }
   @media (max-height: 440px) { #log { height:52px; } .pad b { font-size:16px; } .pad { gap:2px; } }
   body { overflow-x:hidden; }
-  #log { background:#000; color:#9c9; font:12px/1.4 ui-monospace, monospace; padding:8px; border-radius:8px; height:90px; overflow:auto; white-space:pre-wrap; }
+  #log { background:#000; color:#9c9; font:12px/1.4 ui-monospace, monospace; padding:8px; border-radius:8px; height:110px; overflow:auto; white-space:pre-wrap; }
   .steps { display:flex; gap:3px; } .steps span { flex:1; height:6px; background:var(--line); border-radius:2px; } .steps span.on { background:var(--accent); }
 </style>
 </head>
