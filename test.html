@@ -17,7 +17,8 @@
   button.primary { background:var(--accent); border-color:var(--accent); color:#fff; font-weight:600; }
   input[type=number] { width:70px; padding:8px; }
   label { color:var(--dim); font-size:13px; display:flex; gap:6px; align-items:center; }
-  #status { font-weight:600; }
+  #status { font-weight:600; flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  #outputs, #inputs { max-width:170px; }
   #status.ok { color:var(--ok); } #status.err { color:var(--accent); }
   .pads { display:grid; grid-template-columns:repeat(6, minmax(0, 1fr)); gap:8px; flex:1; min-height:120px; }
   /* Hochformat: 3 × 2 statt 6 nebeneinander, damit nichts rausragt */
@@ -39,12 +40,13 @@
 
 <div class="row">
   <button class="primary" id="connect">Connect MIDI</button>
-  <select id="outputs"><option>– no output –</option></select>
+  <label>Out <select id="outputs"><option>– no output –</option></select></label>
+  <label>In <select id="inputs"><option>– no input –</option></select></label>
   <span id="status">Not connected</span>
 </div>
 
 <div class="row">
-  <label>Mode <select id="mode"><option value="indiv">channels 1–6 (note 60 = original pitch)</option><option value="global">global ch. 10 (notes 60–69)</option></select></label>
+  <label>Mode <select id="mode"><option value="indiv">ch 1–6</option><option value="global">global ch 10</option></select></label>
   <label>Velocity <input type="number" id="vel" min="1" max="127" value="100"></label>
   <label>BPM <input type="number" id="bpm" min="40" max="240" value="120"></label>
   <button id="play">▶ Timing test</button>
@@ -56,7 +58,7 @@
 
 <div class="pads" id="pads"></div>
 
-<div id="log"></div>
+<div id="log" title="Double tap to clear"></div>
 
 <script>
 // ---------- Grundeinstellungen ----------
@@ -82,12 +84,44 @@ $('connect').onclick = async () => {
   }
   try {
     midi = await navigator.requestMIDIAccess({ sysex: false });
-    midi.onstatechange = e => { log(`Device: ${e.port.name} → ${e.port.state}`); fillOutputs(); };
-    fillOutputs();
+    midi.onstatechange = e => { log(`Device: ${e.port.name} → ${e.port.state}`); fillOutputs(); fillInputs(); };
+    fillOutputs(); fillInputs();
   } catch (e) {
     setStatus('Access denied: ' + e.message, 'err');
   }
 };
+
+// ---------- MIDI-Monitor: zeigt, was die 3P schickt (Uno-Kabel „In“ an MIDI OUT der 3P) ----------
+let inp = null;
+function fillInputs() {
+  const sel = $('inputs'), list = [...midi.inputs.values()];
+  sel.innerHTML = list.length ? '' : '<option>– no input –</option>';
+  list.forEach(i => sel.add(new Option(i.name, i.id)));
+  pickInput();
+}
+$('inputs').onchange = pickInput;
+function pickInput() {
+  if (inp) inp.onmidimessage = null;
+  inp = midi && midi.inputs.get($('inputs').value) || null;
+  if (inp) { inp.onmidimessage = onMsg; log('Listening on MIDI in: ' + inp.name); }
+}
+const NAMES = { 7: 'Level', 10: 'Pan', 14: 'Noise Filter Freq', 15: 'Noise Filter Type', 16: 'Noise Dyn Filter', 17: 'Noise Resonance',
+  18: 'Noise Level', 19: 'Tone Level', 20: 'Noise Decay Mode', 21: 'Noise Decay', 23: 'Dist Amount', 24: 'Dist Type', 25: 'EQ Freq',
+  26: 'EQ Gain', 30: 'Tone Spectra', 31: 'Tone Pitch MSB', 63: 'Tone Pitch LSB', 0: 'Bank MSB', 32: 'Bank LSB', 44: 'Delay Rate',
+  45: 'Delay Feedback', 46: 'Tone Wave', 47: 'Delay Amount', 48: 'Reverb Amount', 49: 'Tone Decay Mode', 50: 'Tone Decay' };
+function onMsg(e) {
+  const [st, a, b] = e.data, type = st & 0xF0, ch = (st & 15) + 1;
+  if (st >= 0xF8) return;   // Clock/Active Sensing ausblenden
+  let txt;
+  if (type === 0x90 && b) txt = `Note on  ch ${ch}  note ${a}  vel ${b}`;
+  else if (type === 0x80 || type === 0x90) return;   // Note off ausblenden
+  else if (type === 0xB0) txt = `CC       ch ${ch}  #${a} ${NAMES[a] ? '(' + NAMES[a] + ')' : ''}  = ${b}`;
+  else if (type === 0xC0) txt = `Program  ch ${ch}  ${a}`;
+  else if (st === 0xF0) txt = `SysEx    ${e.data.length} bytes`;
+  else txt = `Other    ${[...e.data].map(x => x.toString(16).padStart(2, '0')).join(' ')}`;
+  log('IN  ' + txt);
+}
+logEl.addEventListener('dblclick', () => { logEl.textContent = ''; });
 
 function fillOutputs() {
   const sel = $('outputs');
